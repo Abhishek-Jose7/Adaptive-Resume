@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 const PRIMARY_SIDEBAR_ROUTES = [
   "/",
   "/bank",
+  "/chat",
   "/jobs",
   "/resumes",
   "/profile",

@@ -1219,4 +1219,108 @@ As a Student Researcher, you will work on applied AI research.`;
     expect(fallbackDual.ai.fallbackReason).toContain("deterministic fallback");
     expect(fallbackDual.deterministic.available).toBe(true);
   });
+
+  it("extracts prose role titles, detects domain/eval/pipeline gaps, and avoids 98% inflation on startup FDE JDs", () => {
+    const lunarFdeJd = `About Lunar
+Lunar is an applied AI lab engineering the next generation of human-machine coordination. We build agents that reason, act, and physically verify that real-world work actually got done. Our first product is Morsa, an autonomous chief of staff for manufacturing. The team is small and the bar is high.
+
+The role
+A Forward Deployed Engineer works where the problem is. As our FDE intern you will embed on-site with a manufacturing customer, stand up Lunar's agents against their real and messy data, and write the integration, ingest, and evaluation code that makes them work in production.
+
+What you will do
+Own the deployment of Lunar's agents at a manufacturing customer, end to end.
+Build the ingest, retrieval, and integration code that connects our agents to a plant's existing and often legacy systems.
+Write evaluation harnesses that prove an agent is right before anyone relies on it.
+Sit with operators and engineers on the floor, turn what you hear into requirements, and ship fixes in days, not weeks.
+
+What we look for
+You have built and shipped something real, and you can show it to us. Put your independent projects, open source, or side work at the top.
+You can go deep on at least one of backend systems, data pipelines, or applied ML. You do not need all three.
+
+The basics
+A 3-month, full-time summer internship.
+In person, based in Gurgaon, India, and on-site with the customer. This is not a remote role.`;
+
+    expect(extractRoleTitleFromJd(lunarFdeJd)).toBe("Forward Deployed Engineer Intern");
+
+    const parsedJd = JDAnalysisService.analyzeDeterministic(lunarFdeJd);
+    expect(parsedJd.role.title).toBe("Forward Deployed Engineer Intern");
+    expect(parsedJd.role.seniority).toBe("intern");
+    expect(parsedJd.role.workMode).toBe("onsite");
+
+    const insight = analyzeRoleFitAgainstVault(lunarFdeJd, [
+      {
+        id: "proj_ideos",
+        entryType: "project",
+        title: "ideOS — Cross-IDE Development Continuity Layer",
+        bullets: [
+          { text: "Built agent tooling with 1,200+ npm downloads and ACID SQLite persistence." },
+        ],
+      },
+      {
+        id: "proj_nyaaya",
+        entryType: "project",
+        title: "Nyaaya AI",
+        bullets: [
+          { text: "Built AI Agents and Retrieval workflows with RAG for scenario Q&A." },
+        ],
+      },
+      {
+        id: "proj_krishi",
+        entryType: "project",
+        title: "KrishiMitra AI",
+        bullets: [
+          { text: "Built a Flask Machine Learning pipeline for crop prediction." },
+        ],
+      },
+      {
+        id: "exp_gdg",
+        entryType: "experience",
+        title: "GDG CRCE",
+        bullets: [
+          { text: "Optimized backend throughput via Redis locks with <500ms p95 latency." },
+        ],
+      },
+    ]);
+
+    expect(insight.extractedTitle).toBe("Forward Deployed Engineer Intern");
+    expect(insight.score).toBeLessThan(70);
+    expect(insight.score).toBeGreaterThanOrEqual(45);
+    expect(insight.matchedSkills).toEqual(
+      expect.arrayContaining([
+        "AI Agents",
+        "Retrieval & Ranking",
+        "Machine Learning",
+        "Backend Systems",
+        "End-to-End Production Shipping",
+      ])
+    );
+    expect(insight.missingSkills).toEqual(
+      expect.arrayContaining([
+        "Model Evaluation",
+        "Systems & Legacy Integration",
+        "Manufacturing & Industrial Systems",
+        "Physical Verification & Robotics",
+        "On-Site Field & Customer Deployment",
+      ])
+    );
+    expect(insight.summaryInsight).not.toContain("Every key requirement in this posting is backed");
+
+    // Long multi-paragraph JD where only 2-3 regex terms appear must not inflate to 98% STRONG MATCH
+    const sparseLongJd = `About Us
+We are building specialized quantitative commodities logistics tooling for maritime port dispatchers worldwide across multi-week vessel scheduling cycles.
+As a Maritime Systems Engineer, you will work directly with port authorities to coordinate customs manifests, bunker fuel hedging workflows, crew shift rotations, and regulatory berth compliance audits across regional terminals.
+We value deep Python fundamentals and structured SQL reporting alongside calm operational judgment when unexpected weather delays disrupt multi-carrier shipping routes across oceans.`;
+
+    const sparseInsight = analyzeRoleFitAgainstVault(sparseLongJd, [
+      {
+        id: "exp_1",
+        entryType: "experience",
+        title: "Developer",
+        bullets: [{ text: "Built Python services backed by SQL queries." }],
+      },
+    ]);
+    expect(sparseInsight.score).toBeLessThanOrEqual(68);
+    expect(sparseInsight.summaryInsight).not.toContain("Every key requirement in this posting is backed");
+  });
 });

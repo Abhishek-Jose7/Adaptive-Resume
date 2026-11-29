@@ -30,11 +30,18 @@ export class JDAnalysisService {
     else if (/\b(intern|internship|student researcher)\b/i.test(rawText)) seniority = "intern";
     else if (/\b(senior|sr\.?)\b/i.test(rawText)) seniority = "senior";
 
-    // 2. Detect Work Mode
+    // 2. Detect Work Mode (check explicit non-remote / on-site declarations before bare "remote")
     let workMode: WorkMode = "unknown";
-    if (/\b(remote|work from home|wfh)\b/i.test(rawText)) workMode = "remote";
-    else if (/\b(hybrid)\b/i.test(rawText)) workMode = "hybrid";
-    else if (/\b(on[- ]site|in[- ]office)\b/i.test(rawText)) workMode = "onsite";
+    if (/\b(hybrid)\b/i.test(rawText)) {
+      workMode = "hybrid";
+    } else if (
+      /\b(?:on[- ]site|in[- ]office|in[- ]person|not\s+(?:a\s+)?remote|no\s+remote)\b/i.test(rawText) &&
+      !/\bremote[- ]first\b/i.test(rawText)
+    ) {
+      workMode = "onsite";
+    } else if (/\b(remote|work from home|wfh)\b/i.test(rawText)) {
+      workMode = "remote";
+    }
 
     // 3. Detect Years of Experience
     let yearsMin: number | null = null;

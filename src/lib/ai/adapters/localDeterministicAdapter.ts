@@ -94,6 +94,14 @@ export class LocalDeterministicAdapter implements LlmProvider {
       };
     }
 
+    if (input.task === "interview_chat") {
+      return {
+        data: {} as T,
+        model: "deterministic-v1",
+        usage: { promptTokens: 120, completionTokens: 100, totalTokens: 220 },
+      };
+    }
+
     throw new Error(`Task ${input.task} not supported by LocalDeterministicAdapter.`);
   }
 }

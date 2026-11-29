@@ -58,8 +58,8 @@ export const ROLE_FIT_TAXONOMY: RoleFitSkillRule[] = [
   },
   {
     canonical: "Model Evaluation",
-    aliases: ["Evals", "Evaluation", "LLM Evals", "Evaluate LLM"],
-    pattern: /\b(evals|model evaluation|llm evals?|llm output quality|evaluation pipelines?)\b/i,
+    aliases: ["Evals", "Agent Evals", "LLM Evals", "Evaluation Harnesses", "Evaluate LLM"],
+    pattern: /\b(evals?|model evaluation|llm evals?|agent evals?|llm output quality|evaluation (?:pipelines?|harnesses?|code|frameworks?|suites?))\b/i,
     category: "domain",
   },
   {
@@ -247,6 +247,30 @@ export const ROLE_FIT_TAXONOMY: RoleFitSkillRule[] = [
     aliases: ["CI/CD", "GitHub Actions", "Continuous Integration"],
     pattern: /\b(ci\/cd|github actions|continuous integration)\b/i,
     category: "domain",
+  },
+  {
+    canonical: "Backend Systems",
+    aliases: ["Backend", "Backend Engineering", "Server-Side"],
+    pattern: /\b(backend(?:\s+(?:systems?|services?|architecture|engineering))?|server[- ]side)\b/i,
+    category: "domain",
+  },
+  {
+    canonical: "Data Pipelines & Ingestion",
+    aliases: ["Data Pipelines", "Data Pipeline", "ETL", "Data Ingestion", "Ingestion Pipelines"],
+    pattern: /\b(data pipelines?|etl|elt|data ingest(?:ion)?|ingest(?:ion)?(?:,\s*\w+)*(?:,?\s*(?:and|&)\s*\w+)*\s*(?:code|pipelines?|workflows?|systems?)|messy data|streaming pipelines?)\b/i,
+    category: "domain",
+  },
+  {
+    canonical: "Systems & Legacy Integration",
+    aliases: ["Systems Integration", "Legacy Systems", "Enterprise Integration"],
+    pattern: /\b(legacy systems?|systems? integration|enterprise integrations?|integration(?:,\s*\w+)*(?:,?\s*(?:and|&)\s*\w+)*\s*code|connect(?:s|ing)?\s+(?:our\s+)?agents?\s+to\s+(?:a\s+)?(?:plant|legacy|existing|customer)\b)\b/i,
+    category: "domain",
+  },
+  {
+    canonical: "Serverless & Edge Deployment",
+    aliases: ["Serverless", "Cloudflare Workers", "AWS Lambda", "Edge Functions"],
+    pattern: /\b(serverless|cloudflare\s+(?:workers?|d1|r2|pages)|aws\s+lambda|vercel\s+edge|edge\s+(?:computing|functions?))\b/i,
+    category: "tool",
   },
   {
     canonical: "System Design",
@@ -567,11 +591,26 @@ export function extractRoleTitleFromJd(rawText: string): string {
   }
 
   const inlinePatterns: RegExp[] = [
-    /(?:^|[.\r\n]\s*)(?:as an?|join (?:us|our team|[A-Z][A-Za-z0-9&. ]{1,25}) as an?)\s+([A-Z][A-Za-z0-9/+& -]{2,50}?)(?=[,;.]|\s+(?:you|we|who|to|in|on|at|across|working)\b)/im,
+    /(?:^|[.\r\n]\s*)(?:A|An|The)\s+([A-Z][A-Za-z0-9/+&-]+(?:\s+[A-Z][A-Za-z0-9/+&-]+){0,5}\s+(?:Engineer|Developer|Researcher|Scientist|Analyst|Architect|Designer|Manager|Lead|Specialist|Coordinator)(?:\s+Intern)?)\s+(?:works|builds|leads|owns|designs|helps|drives|writes|is\s+responsible)\b/m,
+    /(?:^|[.\r\n]\s*)(?:as\s+(?:a|an|our)|join\s+(?:us|our\s+team|[A-Z][A-Za-z0-9&. ]{1,25})\s+as\s+(?:a|an|our))\s+([A-Z][A-Za-z0-9/+& -]{2,50}?)(?=[,;.]|\s+(?:you|we|who|to|in|on|at|across|working)\b)/im,
     /(?:considered for|applying for|apply for|hiring for|openings? for)\s+(?:an?\s+)?([A-Z][A-Za-z0-9/+& -]{2,50}?)\s+(?:positions?|roles?|openings?|internships?)\b/i,
     /(?:looking for an?|seeking an?|hiring an?)\s+([A-Za-z0-9/+& -]{3,45}?)(?=\s+(?:experienced|with|who|to|for|in)\b|[.,;\r\n]|$)/i,
     /\bthe\s+([A-Z][A-Za-z0-9/+& -]{2,45}?)\s+(?:Program|Fellowship|Apprenticeship)\b/,
   ];
+
+  const promoteInternIfExplicit = (baseTitle: string): string => {
+    if (
+      /\b(?:intern|internship|student researcher|fellow|apprentice)\b/i.test(baseTitle) ||
+      baseTitle.length > 52
+    ) {
+      return baseTitle;
+    }
+    const explicitInternRole =
+      /\b(?:as\s+(?:a|an|our)\s+(?:[A-Z]{2,8}\s+)?intern\b|(?:\d+-month,\s*)?(?:full-time\s+)?summer\s+internship\b|this\s+(?:is\s+an?\s+)?internship\b)/i.test(
+        rawText
+      );
+    return explicitInternRole ? `${baseTitle} Intern` : baseTitle;
+  };
 
   for (const pattern of inlinePatterns) {
     const match = rawText.match(pattern);
@@ -583,7 +622,7 @@ export function extractRoleTitleFromJd(rawText: string): string {
         cleaned.split(/\s+/).length <= 6 &&
         !isHeadingLikeRoleTitle(cleaned)
       ) {
-        return cleaned;
+        return promoteInternIfExplicit(cleaned);
       }
     }
   }
@@ -716,6 +755,80 @@ export function suggestSkillsToAddFromJd(
   };
 }
 
+interface RoleFitContextRule {
+  canonical: string;
+  jdPattern: RegExp;
+  vaultPattern: RegExp;
+  weight: number;
+}
+
+const ROLE_FIT_CONTEXT_CRITERIA: RoleFitContextRule[] = [
+  {
+    canonical: "Manufacturing & Industrial Systems",
+    jdPattern:
+      /\b(manufacturing|factory|factories|industrial(?:\s+(?:iot|systems?|environments?|operations?))?|plant(?:'s)?\s+(?:existing|systems?|floor)|operators?\s+and\s+engineers?\s+on\s+the\s+floor|people\s+who\s+run\s+(?:the\s+line|a\s+factory))\b/i,
+    vaultPattern:
+      /\b(manufacturing|factory|factories|industrial(?:\s+iot|\s+automation|\s+systems?)?|plc|scada|mes|assembly\s+line|plant\s+operations)\b/i,
+    weight: 0.75,
+  },
+  {
+    canonical: "Physical Verification & Robotics",
+    jdPattern:
+      /\b(physically\s+verify|physical\s+verification|physical,\s+high[- ]stakes|human[- ]machine(?:\s+coordination)?|robotics?|hardware[- ]in[- ]the[- ]loop|mechatronics)\b/i,
+    vaultPattern:
+      /\b(physical\s+verification|robotics?|ros2?|mechatronics|embedded\s+hardware|actuator|sensor\s+fusion|human[- ]machine)\b/i,
+    weight: 0.75,
+  },
+  {
+    canonical: "On-Site Field & Customer Deployment",
+    jdPattern:
+      /\b(embed\s+on[- ]site|on[- ]site\s+with\s+(?:the|a)\s+(?:[a-z]+\s+)?customer|forward\s+deployed|field\s+signal|in\s+person,\s+based\s+in|not\s+a\s+remote\s+role|sit\s+with\s+operators)\b/i,
+    vaultPattern:
+      /\b(on[- ]site\s+(?:customer|deployment|field|implementation)|forward\s+deployed|field\s+engineering|customer\s+site)\b/i,
+    weight: 0.75,
+  },
+  {
+    canonical: "End-to-End Production Shipping",
+    jdPattern:
+      /\b(built\s+and\s+shipped\s+something\s+real|work\s+in\s+production|independent\s+projects,\s+(?:open\s+source|or\s+side\s+work)|ship\s+fixes\s+in\s+days|production\s+(?:deployments?|systems?|environments?))\b/i,
+    vaultPattern:
+      /\b(\d[\d,]*\+?\s*(?:downloads|users|clones|stars|participants|teams|requests)|production|shipped|deployed|p95\s+latency|open[- ]source|npm\s+downloads|hackathon\s+winner)\b/i,
+    weight: 0.85,
+  },
+  {
+    canonical: "Cybersecurity & AppSec",
+    jdPattern:
+      /\b(cybersecurity|owasp|penetration\s+testing|appsec|threat\s+model(?:ing)?|vulnerability\s+management|siem)\b/i,
+    vaultPattern:
+      /\b(cybersecurity|owasp|penetration\s+testing|appsec|threat\s+model(?:ing)?|vulnerability|siem|security\s+audit)\b/i,
+    weight: 0.85,
+  },
+  {
+    canonical: "Financial & Payments Systems",
+    jdPattern:
+      /\b(fintech|payment\s+gateways?|reconciliation|high[- ]frequency\s+trading|quantitative\s+research)\b/i,
+    vaultPattern:
+      /\b(fintech|payment\s+gateways?|stripe|razorpay|ledger|reconciliation|trading|quantitative)\b/i,
+    weight: 0.8,
+  },
+  {
+    canonical: "Healthcare & Clinical Systems",
+    jdPattern:
+      /\b(hipaa|hl7|fhir|electronic\s+health\s+records?|clinical\s+trials?|medical\s+imaging)\b/i,
+    vaultPattern:
+      /\b(hipaa|hl7|fhir|ehr|clinical|healthcare|medical\s+imaging|diagnosis)\b/i,
+    weight: 0.8,
+  },
+  {
+    canonical: "Observability & Production Monitoring",
+    jdPattern:
+      /\b(observability|opentelemetry|prometheus|grafana|distributed\s+tracing|telemetry|latency\s+monitoring)\b/i,
+    vaultPattern:
+      /\b(observability|opentelemetry|prometheus|grafana|tracing|telemetry|p95\s+latency|latency|monitoring)\b/i,
+    weight: 0.85,
+  },
+];
+
 /**
  * Synthesizes a direct, grounded role-fit insight comparing JD requirements against
  * the candidate's real Career Vault entries, distinguishing bullet-backed work from
@@ -727,6 +840,23 @@ export function analyzeRoleFitAgainstVault(
 ): RoleFitInsightResult {
   const extractedTitle = extractRoleTitleFromJd(rawJdText);
   const detectedRules = ROLE_FIT_TAXONOMY.filter((rule) => rule.pattern.test(rawJdText));
+  const detectedContextRules = ROLE_FIT_CONTEXT_CRITERIA.filter((rule) =>
+    rule.jdPattern.test(rawJdText)
+  );
+
+  // Track explicit disjunctive phrases ("at least one of X, Y, or Z") so an optional
+  // alternative isn't counted as a hard miss if another option in that clause matched.
+  const disjunctionRegex =
+    /(?:at\s+least\s+one|either|one\s+or\s+more)\s+(?:of|with|[a-z]+\s+[a-z]+\s+\(e\.g\.,?)\s*([^.\n)]{6,140})/gi;
+  const disjunctionClauses: string[] = [];
+  let nonDisjunctiveJdText = rawJdText;
+  let disjMatch: RegExpExecArray | null;
+  while ((disjMatch = disjunctionRegex.exec(rawJdText)) !== null) {
+    if (disjMatch[1]) {
+      disjunctionClauses.push(disjMatch[1]);
+      nonDisjunctiveJdText = nonDisjunctiveJdText.replace(disjMatch[0], " ");
+    }
+  }
 
   const entryRecords = entries
     .filter((e) => e.entryType !== "profile")
@@ -783,8 +913,10 @@ export function analyzeRoleFitAgainstVault(
   const tagOnlySkills: string[] = [];
   const missingSkills: string[] = [];
   const evidenceScoreByEntry = new Map<string, { label: string; hits: number }>();
+  const weightByCanonical = new Map<string, number>();
 
   for (const rule of detectedRules) {
+    weightByCanonical.set(rule.canonical, 1.25);
     let hasBulletEvidence = false;
     let hasTagMention = false;
 
@@ -811,23 +943,79 @@ export function analyzeRoleFitAgainstVault(
     }
   }
 
+  for (const ctxRule of detectedContextRules) {
+    weightByCanonical.set(ctxRule.canonical, ctxRule.weight);
+    let hasEvidence = false;
+    for (const item of entryRecords) {
+      if (ctxRule.vaultPattern.test(item.bulletBlob)) {
+        hasEvidence = true;
+        if (item.entry.entryType === "experience" || item.entry.entryType === "project") {
+          const shortTitle = item.entry.title.split(/\s+[—–-]\s+/)[0].trim();
+          const current = evidenceScoreByEntry.get(item.entry.id) || { label: shortTitle, hits: 0 };
+          current.hits += 0.6;
+          evidenceScoreByEntry.set(item.entry.id, current);
+        }
+      }
+    }
+    if (hasEvidence) {
+      matchedSkills.push(ctxRule.canonical);
+    } else {
+      missingSkills.push(ctxRule.canonical);
+    }
+  }
+
+  // Drop purely optional missing rules that only appeared inside an already-satisfied disjunction clause
+  const matchedSet = new Set(matchedSkills);
+  const effectiveMissingSkills = missingSkills.filter((canonical) => {
+    const rule = detectedRules.find((r) => r.canonical === canonical);
+    if (!rule) return true;
+    const appearsOutsideDisjunction = rule.pattern.test(nonDisjunctiveJdText);
+    if (appearsOutsideDisjunction) return true;
+    const clause = disjunctionClauses.find((c) => rule.pattern.test(c));
+    if (!clause) return true;
+    const anotherOptionMatched = detectedRules.some(
+      (other) => other.canonical !== canonical && matchedSet.has(other.canonical) && other.pattern.test(clause)
+    );
+    return !anotherOptionMatched;
+  });
+
   const relevantEvidenceLabels = [...evidenceScoreByEntry.values()]
     .sort((a, b) => b.hits - a.hits)
     .map((v) => v.label)
     .slice(0, 3);
 
-  const totalCriteria = matchedSkills.length + tagOnlySkills.length + missingSkills.length;
-  const weightedHits = matchedSkills.length + tagOnlySkills.length * 0.6;
-  const score =
-    entries.length > 0 && totalCriteria > 0
-      ? Math.min(98, Math.round((weightedHits / totalCriteria) * 100))
+  const totalCriteria =
+    matchedSkills.length + tagOnlySkills.length + effectiveMissingSkills.length;
+  const totalWeight =
+    matchedSkills.reduce((acc, s) => acc + (weightByCanonical.get(s) ?? 1), 0) +
+    tagOnlySkills.reduce((acc, s) => acc + (weightByCanonical.get(s) ?? 1), 0) +
+    effectiveMissingSkills.reduce((acc, s) => acc + (weightByCanonical.get(s) ?? 1), 0);
+  const earnedWeight =
+    matchedSkills.reduce((acc, s) => acc + (weightByCanonical.get(s) ?? 1), 0) +
+    tagOnlySkills.reduce((acc, s) => acc + (weightByCanonical.get(s) ?? 1) * 0.6, 0);
+
+  const jdWordCount = rawJdText.trim().split(/\s+/).filter(Boolean).length;
+  const isSparseLongJdMatch =
+    jdWordCount >= 55 && totalCriteria <= 3 && effectiveMissingSkills.length === 0;
+
+  let score =
+    entries.length > 0 && totalWeight > 0
+      ? Math.min(98, Math.round((earnedWeight / totalWeight) * 100))
       : 0;
+  if (isSparseLongJdMatch) {
+    score = Math.min(score, totalCriteria <= 2 ? 60 : 68);
+  }
 
   let suitabilityVerdict = "Stretch Role · Review Core Requirements";
-  if (score >= 72) suitabilityVerdict = "Strong Fit · High Relevance";
-  else if (score >= 45) suitabilityVerdict = "Solid Alignment · Key Gaps Noted";
+  if (isSparseLongJdMatch) {
+    suitabilityVerdict = "Partial Match · Verify Full Posting Context";
+  } else if (score >= 72) {
+    suitabilityVerdict = "Strong Fit · High Relevance";
+  } else if (score >= 45) {
+    suitabilityVerdict = "Solid Alignment · Key Gaps Noted";
+  }
 
-  const unclearPool = [...tagOnlySkills, ...missingSkills];
+  const unclearPool = [...tagOnlySkills, ...effectiveMissingSkills];
   let summaryInsight = "";
   if (entries.length === 0) {
     summaryInsight = "Add your experience or import a resume into your Career Vault first so we can check how your background fits this role.";
@@ -846,12 +1034,14 @@ export function analyzeRoleFitAgainstVault(
         : `None of the core role criteria have direct bullet-level proof in your Career Vault yet.`;
 
     let gapSentence = "";
-    if (tagOnlySkills.length > 0 && missingSkills.length > 0) {
-      gapSentence = ` Your experience with ${formatReadableList(tagOnlySkills.slice(0, 2))} isn't clear from your achievement bullets yet, and ${formatReadableList(missingSkills.slice(0, 2))} isn't in your Vault — worth bearing in mind.`;
+    if (tagOnlySkills.length > 0 && effectiveMissingSkills.length > 0) {
+      gapSentence = ` Your experience with ${formatReadableList(tagOnlySkills.slice(0, 2))} isn't clear from your achievement bullets yet, and ${formatReadableList(effectiveMissingSkills.slice(0, 2))} isn't in your Vault — worth bearing in mind.`;
     } else if (tagOnlySkills.length > 0) {
       gapSentence = ` Your experience with ${formatReadableList(tagOnlySkills.slice(0, 2))} only appears as a skill tag without supporting bullet work, so that's worth clarifying.`;
-    } else if (missingSkills.length > 0) {
-      gapSentence = ` Your experience with ${formatReadableList(missingSkills.slice(0, 2))} isn't clear from your Career Vault yet, so that's worth bearing in mind.`;
+    } else if (effectiveMissingSkills.length > 0) {
+      gapSentence = ` Your experience with ${formatReadableList(effectiveMissingSkills.slice(0, 2))} isn't clear from your Career Vault yet, so that's worth bearing in mind.`;
+    } else if (isSparseLongJdMatch) {
+      gapSentence = ` Only ${totalCriteria} taxonomy criteria matched across this longer posting — check role-specific domain expectations manually or review AI Advisor.`;
     } else {
       gapSentence = ` Every key requirement in this posting is backed by evidence in your Vault.`;
     }

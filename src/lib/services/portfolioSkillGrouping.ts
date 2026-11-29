@@ -42,7 +42,7 @@ export function classifySkillDomain(skillName: string): string {
 const VAULT_CATEGORY_RULES: Array<{ category: string; pattern: RegExp }> = [
   {
     category: "AI & GenAI",
-    pattern: /\b(generative ai|genai|llms?|large language|rag|retrieval|ai agents?|embeddings?|prompt(?: engineering)?|nlp|ocr|ai automation|openai|gemini|anthropic|claude|groq|langchain|langgraph|mcp|hugging ?face)\b/i,
+    pattern: /\b(generative ai|genai|llms?|large language|rag|retrieval|ai agents?|embeddings?|prompt(?: engineering)?|model evaluation|evals?|nlp|ocr|ai automation|openai|gemini|anthropic|claude|groq|langchain|langgraph|mcp|hugging ?face)\b/i,
   },
   {
     category: "ML & Computer Vision",
@@ -54,15 +54,15 @@ const VAULT_CATEGORY_RULES: Array<{ category: string; pattern: RegExp }> = [
   },
   {
     category: "Databases & Tools",
-    pattern: /\b(postgresql|postgres|cloudsql|sqlite|mysql|mongodb|redis|supabase|pinecone|weaviate|faiss|milvus|chroma|qdrant|pgvector|git|github|playwright|selenium|jest|vitest|pytest)\b/i,
+    pattern: /\b(postgresql|postgres|cloudsql|sqlite|mysql|mongodb|redis|supabase|pinecone|weaviate|faiss|milvus|chroma|qdrant|pgvector|data pipelines?|ingestion|etl|git|github|playwright|selenium|jest|vitest|pytest)\b/i,
   },
   {
     category: "Cloud & Deployment",
-    pattern: /\b(cloudflare(?: workers| d1| r2)?|google cloud|gcp|aws|azure|vercel|firebase|wrangler|railway|docker|kubernetes|k8s|ci\/cd|github actions|terraform|linux)\b/i,
+    pattern: /\b(cloudflare(?: workers| d1| r2)?|serverless|edge deployment|google cloud|gcp|aws|azure|vercel|firebase|wrangler|railway|docker|kubernetes|k8s|ci\/cd|github actions|terraform|linux)\b/i,
   },
   {
     category: "Web & Backend",
-    pattern: /\b(react|next\.?js|flask|django|fastapi|node\.?js|express|tailwind(?:\s*css)?|rest(?:ful)?\s*apis?|prisma(?:\s*orm)?|drizzle|graphql|flutter|trpc)\b/i,
+    pattern: /\b(react|next\.?js|flask|django|fastapi|node\.?js|express|tailwind(?:\s*css)?|rest(?:ful)?\s*apis?|backend(?:\s+systems?)?|systems?\s*&\s*legacy\s+integration|prisma(?:\s*orm)?|drizzle|graphql|flutter|trpc)\b/i,
   },
   {
     category: "Soft Skills & Collaboration",

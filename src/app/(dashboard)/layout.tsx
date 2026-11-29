@@ -16,6 +16,7 @@ const navItems: Array<{
 }> = [
   { label: "Overview", href: "/", icon: "grid" },
   { label: "Career Vault", href: "/bank", icon: "bank", badge: true },
+  { label: "Chat w/ Skills", href: "/chat", icon: "message" },
   { label: "Target a job", href: "/jobs", icon: "target" },
   { label: "My resumes", href: "/resumes", icon: "file" },
   { label: "Profile", href: "/profile", icon: "user" },

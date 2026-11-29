@@ -13,6 +13,7 @@ export type LlmTaskType =
   | "parse_resume"
   | "parse_jd"
   | "analyze_jd"
+  | "interview_chat"
   | "rewrite"
   | "cover_letter"
   | "vision";

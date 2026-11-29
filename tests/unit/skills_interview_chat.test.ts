@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest";
+import {
+  RoleFitComparisonService,
+  personalizeRoleFitText,
+} from "@/lib/services/roleFitComparisonService";
+import { InterviewChatService } from "@/lib/services/interviewChatService";
+import type { LlmProvider } from "@/lib/ai/providerInterface";
+import type { BankEntry } from "@/types/bank";
+
+const SAMPLE_ENTRIES: BankEntry[] = [
+  {
+    id: "proj_ideos",
+    userId: "user_1",
+    entryType: "project",
+    title: "ideOS — Cross-IDE Continuity Layer",
+    organization: null,
+    location: null,
+    startDate: "2026-01-01",
+    endDate: null,
+    isCurrent: true,
+    descriptionContext: "Node.js | SQLite | MCP | Cloudflare Workers",
+    visibility: "public_eligible",
+    verificationStatus: "source_verified",
+    sortOrder: 0,
+    rowVersion: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    bullets: [
+      {
+        id: "b_ideos_1",
+        userId: "user_1",
+        entryId: "proj_ideos",
+        text: "Engineered ACID SQLite persistence and MCP stdio orchestration across 13+ AI IDEs with 1,200+ npm downloads.",
+        visibility: "public_eligible",
+        verificationStatus: "source_verified",
+        usagePolicy: "eligible",
+        sortOrder: 0,
+        rowVersion: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        facts: [],
+      },
+    ],
+  },
+  {
+    id: "exp_gdg",
+    userId: "user_1",
+    entryType: "experience",
+    title: "Technical Lead",
+    organization: "GDG CRCE",
+    location: null,
+    startDate: "2026-05-01",
+    endDate: null,
+    isCurrent: true,
+    descriptionContext: null,
+    visibility: "public_eligible",
+    verificationStatus: "source_verified",
+    sortOrder: 1,
+    rowVersion: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    bullets: [
+      {
+        id: "b_gdg_1",
+        userId: "user_1",
+        entryId: "exp_gdg",
+        text: "Optimized backend throughput with Redis distributed locks holding <500ms p95 latency across 1,500+ participants.",
+        visibility: "public_eligible",
+        verificationStatus: "source_verified",
+        usagePolicy: "eligible",
+        sortOrder: 0,
+        rowVersion: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        facts: [],
+      },
+    ],
+  },
+  {
+    id: "sk_graph",
+    userId: "user_1",
+    entryType: "skill_group",
+    title: "Cloud & Containers",
+    organization: null,
+    location: null,
+    startDate: null,
+    endDate: null,
+    isCurrent: false,
+    descriptionContext: null,
+    visibility: "public_eligible",
+    verificationStatus: "source_verified",
+    sortOrder: 2,
+    rowVersion: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    bullets: [
+      {
+        id: "b_sk_1",
+        userId: "user_1",
+        entryId: "sk_graph",
+        text: "Cloudflare Workers, Kubernetes",
+        visibility: "public_eligible",
+        verificationStatus: "source_verified",
+        usagePolicy: "eligible",
+        sortOrder: 0,
+        rowVersion: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        facts: [],
+      },
+    ],
+  },
+];
+
+describe("Second-Person AI Role-Fit Personalization & Active Interview Chat", () => {
+  it("converts third-person 'the candidate' and candidate 'their' phrases to direct second-person 'you/your' while preserving company referents", async () => {
+    const rawThirdPerson =
+      "The candidate demonstrates strong full-stack capabilities, evidenced by ideOS. Their experience with RAG aligns well with Lunar's need to stand up agents against their real and messy data. However, the candidate lacks manufacturing pipelines.";
+    const converted = personalizeRoleFitText(rawThirdPerson);
+
+    expect(converted).toContain("You demonstrate strong full-stack capabilities");
+    expect(converted).toContain("Your experience with RAG");
+    expect(converted).toContain("against their real and messy data");
+    expect(converted).toContain("you lack manufacturing pipelines");
+    expect(converted).not.toMatch(/\bthe candidate\b/i);
+
+    let capturedPrompt = "";
+    const thirdPersonProvider: LlmProvider = {
+      name: "groq",
+      async generateStructured(input) {
+        capturedPrompt = input.systemPrompt;
+        return {
+          model: "qwen/qwen3.8-27b",
+          data: {
+            roleTitle: "Forward Deployed Engineer Intern",
+            matchScore: 72,
+            verdict: "Solid Fit for the Candidate",
+            summaryInsight:
+              "The candidate demonstrates strong backend work. Their experience with SQLite fits Lunar's pipeline needs against their legacy systems.",
+            matchedStrengths: ["The candidate shipped ideOS with 1,200+ downloads"],
+            unclearOrMissing: ["No evidence of manufacturing data pipelines"],
+          } as any,
+        };
+      },
+    };
+
+    const dual = await RoleFitComparisonService.analyzeBoth(
+      "Forward Deployed Engineer Intern working on backend systems and agents.",
+      SAMPLE_ENTRIES.map((e) => ({
+        id: e.id,
+        entryType: e.entryType,
+        title: e.title,
+        organization: e.organization,
+        descriptionContext: e.descriptionContext,
+        bullets: e.bullets?.map((b) => ({ text: b.text })),
+      })),
+      { providerOverride: thirdPersonProvider }
+    );
+
+    expect(capturedPrompt).toContain("second person");
+    expect(dual.ai.available).toBe(true);
+    expect(dual.ai.summaryInsight).toContain("You demonstrate");
+    expect(dual.ai.summaryInsight).toContain("Your experience with SQLite");
+    expect(dual.ai.summaryInsight).toContain("against their legacy systems");
+    expect(dual.ai.matchedSkills[0]).toContain("You shipped ideOS");
+  });
+
+  it("proactively generates a Vault-grounded Q&A deck, opening interview probe, and active answer critique", async () => {
+    const kickoff = InterviewChatService.buildDeterministicTurn({
+      action: "kickoff",
+      mode: "mock_griller",
+      entries: SAMPLE_ENTRIES,
+    });
+
+    expect(kickoff.nextQuestion.question.length).toBeGreaterThan(20);
+    expect(kickoff.qaDeck && kickoff.qaDeck.length).toBeGreaterThanOrEqual(2);
+    // Unbacked tag-only Kubernetes skill triggers proactive Gap Defense Q&A card
+    expect(kickoff.qaDeck?.some((c) => c.category === "Gap Defense" && c.topic === "Kubernetes")).toBe(
+      true
+    );
+
+    const turnReply = InterviewChatService.buildDeterministicTurn({
+      action: "message",
+      mode: "mock_griller",
+      entries: SAMPLE_ENTRIES,
+      userMessage:
+        "I used SQLite transactions in ideOS because we needed local ACID writes across concurrent IDE clients without corruption.",
+      history: [
+        {
+          role: "assistant",
+          content: kickoff.message,
+          questionAsked: kickoff.nextQuestion.question,
+          topic: kickoff.nextQuestion.topic,
+        },
+      ],
+    });
+
+    expect(turnReply.evaluation).toBeTruthy();
+    expect(turnReply.evaluation!.scoreOutOf10).toBeGreaterThanOrEqual(6);
+    expect(turnReply.evaluation!.modelAnswer.length).toBeGreaterThan(20);
+    expect(turnReply.nextQuestion.question.length).toBeGreaterThan(15);
+
+    const mockCoachLlm: LlmProvider = {
+      name: "groq",
+      async generateStructured() {
+        return {
+          model: "qwen/qwen3.8-27b",
+          data: {
+            headline: "Mock Griller · ideOS Persistence",
+            message: "The candidate gave a strong explanation of local locking.",
+            evaluation: {
+              verdict: "Strong Answer",
+              scoreOutOf10: 8,
+              whatWorked: ["You clearly anchored why ACID mattered for concurrent IDE hooks"],
+              whatToSharpen: ["Specify how you handle SQLite WAL lock timeouts under bursts"],
+              modelAnswer:
+                "In ideOS, I built ACID SQLite persistence with explicit transactions across 13+ IDEs so concurrent hooks never corrupt state.",
+            },
+            nextQuestion: {
+              question:
+                "How did your Redis distributed locks at GDG CRCE behave when a worker stalled mid-request?",
+              topic: "Redis Locks",
+              whyAsked: "Probes real distributed concurrency edge cases.",
+              hint: "Focus on lock TTLs, idempotency, and <500ms p95 budget.",
+            },
+            talkingPoints: ["ACID SQLite persistence", "1,200+ npm downloads"],
+            suggestedReplies: ["Show me a model STAR answer", "Grill me harder"],
+          } as any,
+        };
+      },
+    };
+
+    const aiTurn = await InterviewChatService.respond({
+      entries: SAMPLE_ENTRIES,
+      action: "message",
+      mode: "mock_griller",
+      userMessage: "I used explicit SQLite transactions to avoid partial writes across hooks.",
+      providerOverride: mockCoachLlm,
+    });
+
+    expect(aiTurn.source).toBe("ai_grounded");
+    expect(aiTurn.providerLabel).toBe("AI · Groq (qwen/qwen3.8-27b)");
+    expect(aiTurn.message).toContain("You gave a strong explanation");
+    expect(aiTurn.evaluation?.scoreOutOf10).toBe(8);
+    expect(aiTurn.nextQuestion.question).toContain("Redis distributed locks");
+  });
+});

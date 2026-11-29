@@ -13,6 +13,7 @@ export type FigmaIconName =
   | "grid"
   | "lock"
   | "menu"
+  | "message"
   | "plus"
   | "search"
   | "shield"
@@ -66,6 +67,12 @@ const paths: Record<FigmaIconName, React.ReactNode> = {
   menu: (
     <>
       <path d="M4 7h16M4 12h16M4 17h16" />
+    </>
+  ),
+  message: (
+    <>
+      <path d="M21 14a3 3 0 0 1-3 3H8l-5 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8Z" />
+      <path d="M8 9h8M8 13h5" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
