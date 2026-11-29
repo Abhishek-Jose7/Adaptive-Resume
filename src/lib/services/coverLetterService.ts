@@ -1,10 +1,10 @@
 import { db } from "../db/client";
-import { coverLetters, jobs, jdAnalyses, bankEntries, achievementBullets, bulletFacts, users } from "../db/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { coverLetters, jobs, jdAnalyses, bankEntries, achievementBullets, users } from "../db/schema";
+import { eq, and, desc, isNull } from "drizzle-orm";
 import { ProviderFactory } from "../ai/providerFactory";
 import { BulletRetriever } from "../tailoring/bulletRetriever";
 import { JDAnalysis } from "@/types/job";
-import { BankEntry, AchievementBullet, StructuredFact } from "@/types/bank";
+import { BankEntry, AchievementBullet } from "@/types/bank";
 import { CanaryDetector } from "../intelligence/canaryDetector";
 
 export type CoverLetterTone = "professional" | "concise" | "formal" | "conversational";
@@ -71,40 +71,38 @@ export class CoverLetterService {
   static async generateCoverLetter(userId: string, input: GenerateCoverLetterInput) {
     const { jobId, tone = "professional", providerName, apiKey } = input;
 
-    // 1. Fetch Job and JD Analysis
-    const jobList = await db
-      .select()
-      .from(jobs)
-      .where(and(eq(jobs.userId, userId), eq(jobs.id, jobId)))
-      .limit(1);
+    // 1 & 2. Fetch Job, JD Analysis, active Vault entries/bullets, and user email concurrently
+    const [jobList, jdList, userEntries, userBullets, userRows] = await Promise.all([
+      db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.userId, userId), eq(jobs.id, jobId)))
+        .limit(1),
+      db
+        .select()
+        .from(jdAnalyses)
+        .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
+        .limit(1),
+      db
+        .select()
+        .from(bankEntries)
+        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
+      db
+        .select()
+        .from(achievementBullets)
+        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
+      db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1),
+    ]);
 
     if (jobList.length === 0) throw new Error("Job record not found");
     const job = jobList[0];
 
-    const jdList = await db
-      .select()
-      .from(jdAnalyses)
-      .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
-      .limit(1);
-
     if (jdList.length === 0) throw new Error("Job description has not been analyzed yet");
     const jdAnalysis = jdList[0].analysisJson as unknown as JDAnalysis;
-
-    // 2. Fetch User Bank Entries and Bullets
-    const userEntries = await db
-      .select()
-      .from(bankEntries)
-      .where(eq(bankEntries.userId, userId));
-
-    const userBullets = await db
-      .select()
-      .from(achievementBullets)
-      .where(eq(achievementBullets.userId, userId));
-
-    const userFacts = await db
-      .select()
-      .from(bulletFacts)
-      .where(eq(bulletFacts.userId, userId));
 
     const bulletsByEntry = new Map<string, AchievementBullet[]>();
     for (const b of userBullets) {
@@ -127,12 +125,7 @@ export class CoverLetterService {
     }));
 
     // 4. Generate Grounded Cover Letter with Canary Protection
-    const [userRecord] = await db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-    const userEmail = userRecord?.email || null;
+    const userEmail = userRows[0]?.email || null;
 
     const provider = ProviderFactory.getProvider(providerName, apiKey, "reasoning", userEmail);
 

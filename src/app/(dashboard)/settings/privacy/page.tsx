@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Download, Trash2, AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { SettingsNav } from "@/components/settings/SettingsNav";
+import { InlineSpinner } from "@/components/ui/LoadingSkeletons";
 
 export default function PrivacySettingsPage() {
   const [downloading, setDownloading] = useState(false);
@@ -101,9 +102,9 @@ export default function PrivacySettingsPage() {
               One archive: your saved experience, each resume version, the job descriptions,
               application stages and letters.
             </p>
-            <button onClick={handleDownloadExport} disabled={downloading} className="btn btn-primary mt-4">
-              <Download className="h-4 w-4" strokeWidth={1.8} />
-              {downloading ? "Preparing the archive" : "Download the archive"}
+            <button onClick={handleDownloadExport} disabled={downloading} className="btn btn-primary mt-4 inline-flex items-center gap-2">
+              {downloading ? <InlineSpinner /> : <Download className="h-4 w-4" strokeWidth={1.8} />}
+              {downloading ? "Preparing the archive…" : "Download the archive"}
             </button>
           </div>
         </section>
@@ -137,10 +138,10 @@ export default function PrivacySettingsPage() {
               <button
                 onClick={handleDeleteAccount}
                 disabled={confirmText !== "DELETE MY DATA" || deleting}
-                className="btn btn-danger mt-3"
+                className="btn btn-danger mt-3 inline-flex items-center gap-2"
               >
-                <Trash2 className="h-4 w-4" strokeWidth={1.8} />
-                {deleting ? "Erasing" : "Erase everything"}
+                {deleting ? <InlineSpinner /> : <Trash2 className="h-4 w-4" strokeWidth={1.8} />}
+                {deleting ? "Erasing…" : "Erase everything"}
               </button>
             </div>
           </div>

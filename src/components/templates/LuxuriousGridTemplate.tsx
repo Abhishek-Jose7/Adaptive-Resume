@@ -4,6 +4,7 @@ import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 
 export function LuxuriousGridTemplate({
   doc,
@@ -137,7 +138,7 @@ export function LuxuriousGridTemplate({
                     {edu.field && <div className="text-[11px] text-gray-900 font-bold">{edu.field}</div>}
                     <div className="text-[11px] text-gray-800 font-bold">{edu.institution}</div>
                     <div className="text-[10px] text-gray-500 font-semibold mt-0.5">
-                      {edu.startDate} – {edu.endDate || "Present"}
+                      {formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}
                     </div>
                   </div>
                 ))}
@@ -205,7 +206,7 @@ export function LuxuriousGridTemplate({
                         <span className="text-[#10241c] font-semibold"> • {exp.company}</span>
                       </div>
                       <span className="text-[10.5px] font-semibold text-gray-500 whitespace-nowrap">
-                        {exp.startDate} – {exp.isCurrent ? "Present" : exp.endDate || "Present"}
+                        {formatResumeDateRange(exp.startDate, exp.endDate, { isCurrent: exp.isCurrent })}
                       </span>
                     </div>
 

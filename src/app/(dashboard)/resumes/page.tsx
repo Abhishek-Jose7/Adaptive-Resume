@@ -1,9 +1,16 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { FileText, Plus, Printer, FileDown, Download, RefreshCw, X } from "lucide-react";
+import { FileText, Plus, Printer, FileDown, Download, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ResumeListSkeleton, InlineSpinner } from "@/components/ui/LoadingSkeletons";
+import { emitRouteNavigationStart } from "@/components/layout/DashboardNavigationEnhancer";
+import {
+  fetchResumesCached,
+  getCachedResumesList,
+  invalidateResumesCache,
+} from "@/lib/cache/vaultClientCache";
 
 interface ResumeRecord {
   id: string;
@@ -21,14 +28,10 @@ export default function ResumesPage() {
   const [newTitle, setNewTitle] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const fetchResumes = async () => {
-    setLoading(true);
+  const fetchResumes = async (forceRefresh = false) => {
     try {
-      const res = await fetch("/api/v1/resumes");
-      if (res.ok) {
-        const json = await res.json();
-        setResumes(json.data || json || []);
-      }
+      const list = await fetchResumesCached<ResumeRecord>({ forceRefresh });
+      setResumes(list);
     } catch (err) {
       console.error("Failed to load resumes", err);
     } finally {
@@ -37,7 +40,12 @@ export default function ResumesPage() {
   };
 
   useEffect(() => {
-    fetchResumes();
+    const cached = getCachedResumesList<ResumeRecord>();
+    if (cached) {
+      setResumes(cached);
+      setLoading(false);
+    }
+    void fetchResumes(false);
   }, []);
 
   const handleCreateResume = async (e: React.FormEvent) => {
@@ -55,7 +63,10 @@ export default function ResumesPage() {
       if (res.ok) {
         const json = await res.json();
         const created = json.data || json;
-        router.push(`/resumes/${created.id}/edit`);
+        invalidateResumesCache();
+        const target = `/resumes/${created.id}/edit`;
+        emitRouteNavigationStart(target);
+        router.push(target);
       }
     } catch (err) {
       console.error("Create resume error:", err);
@@ -83,11 +94,8 @@ export default function ResumesPage() {
         </button>
       </header>
 
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-[13px] text-graphite">
-          <RefreshCw className="h-4 w-4 animate-spin text-stamp" />
-          Reading your documents
-        </div>
+      {loading && resumes.length === 0 ? (
+        <ResumeListSkeleton />
       ) : resumes.length === 0 ? (
         <div className="panel px-6 py-14 text-center">
           <FileText className="mx-auto h-6 w-6 text-rule-strong" strokeWidth={1.4} />
@@ -189,9 +197,16 @@ export default function ResumesPage() {
                 <button
                   type="submit"
                   disabled={creating || !newTitle.trim()}
-                  className="btn btn-primary"
+                  className="btn btn-primary inline-flex items-center gap-2"
                 >
-                  {creating ? "Creating" : "Create and open"}
+                  {creating ? (
+                    <>
+                      <InlineSpinner />
+                      Creating…
+                    </>
+                  ) : (
+                    "Create and open"
+                  )}
                 </button>
               </div>
             </form>

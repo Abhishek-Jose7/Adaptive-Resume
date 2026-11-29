@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUser, UserButton } from "@clerk/nextjs";
+import { DashboardNavigationEnhancer } from "@/components/layout/DashboardNavigationEnhancer";
 import { FigmaIcon, FigmaIconName, FigmaLogo } from "@/components/ui/FigmaIcon";
 import { fetchBankEntriesCached, getCachedVaultSnapshot } from "@/lib/cache/vaultClientCache";
 
@@ -122,6 +123,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main Workspace Column */}
       <div className="dash-main">
+        <DashboardNavigationEnhancer />
         {/* Top Header */}
         <header className="dash-top">
           <div>

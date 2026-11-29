@@ -160,22 +160,294 @@ export async function fetchBankEntriesCached(options?: {
 }
 
 export function getCachedResumesList<T = unknown>(): T[] | null {
-  try {
-    const raw = readStorage(RESUMES_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+  return readTimedCache<T[]>(RESUMES_STORAGE_KEY)?.data ?? null;
 }
 
 export function setCachedResumesList<T = unknown>(list: T[]): void {
+  writeTimedCache(RESUMES_STORAGE_KEY, list);
+}
+
+const CLIENT_CACHE_FRESH_WINDOW_MS = 12_000;
+const CLIENT_CACHE_SCOPE_KEY = "ar_client_cache_scope_v1";
+
+const EXTRA_STORAGE_KEYS = {
+  jobsSummary: "ar_jobs_summary_cache_v1",
+  meProfile: "ar_me_profile_cache_v1",
+  settings: "ar_settings_cache_v1",
+  applications: "ar_applications_cache_v1",
+  coverLetters: "ar_cover_letters_cache_v1",
+  usageLimits: "ar_usage_limits_cache_v1",
+} as const;
+
+type TimedCacheEnvelope<T> = {
+  data: T;
+  fetchedAt: number;
+};
+
+const memoryCache = new Map<string, TimedCacheEnvelope<unknown>>();
+const inflightRequests = new Map<string, Promise<unknown>>();
+
+function readTimedCache<T>(storageKey: string): TimedCacheEnvelope<T> | null {
+  const mem = memoryCache.get(storageKey) as TimedCacheEnvelope<T> | undefined;
+  if (mem) return mem;
+
   try {
-    writeStorage(RESUMES_STORAGE_KEY, JSON.stringify(list));
+    const raw = readStorage(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const envelope = { data: parsed as unknown as T, fetchedAt: 0 };
+      memoryCache.set(storageKey, envelope);
+      return envelope;
+    }
+    if (parsed && typeof parsed === "object" && "data" in parsed) {
+      const envelope: TimedCacheEnvelope<T> = {
+        data: parsed.data as T,
+        fetchedAt: typeof parsed.fetchedAt === "number" ? parsed.fetchedAt : 0,
+      };
+      memoryCache.set(storageKey, envelope);
+      return envelope;
+    }
   } catch {
-    // Ignore serialization errors
+    return null;
   }
+  return null;
+}
+
+function writeTimedCache<T>(storageKey: string, data: T): void {
+  const envelope: TimedCacheEnvelope<T> = { data, fetchedAt: Date.now() };
+  memoryCache.set(storageKey, envelope);
+  try {
+    writeStorage(storageKey, JSON.stringify(envelope));
+  } catch {
+    // Ignore quota/storage errors
+  }
+}
+
+function invalidateKey(storageKey: string): void {
+  memoryCache.delete(storageKey);
+  inflightRequests.delete(storageKey);
+  try {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(storageKey);
+    }
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
+function isFreshEnvelope(envelope: TimedCacheEnvelope<unknown> | null, freshMs = CLIENT_CACHE_FRESH_WINDOW_MS): boolean {
+  if (!envelope) return false;
+  return Date.now() - envelope.fetchedAt < freshMs;
+}
+
+async function fetchTimedResource<T>(
+  storageKey: string,
+  fetcher: () => Promise<T>,
+  options?: { forceRefresh?: boolean; freshMs?: number },
+): Promise<T> {
+  const cached = readTimedCache<T>(storageKey);
+  if (!options?.forceRefresh && isFreshEnvelope(cached, options?.freshMs)) {
+    return cached!.data;
+  }
+
+  if (!options?.forceRefresh) {
+    const existingFlight = inflightRequests.get(storageKey) as Promise<T> | undefined;
+    if (existingFlight) return existingFlight;
+  }
+
+  const promise = fetcher()
+    .then((data) => {
+      writeTimedCache(storageKey, data);
+      return data;
+    })
+    .finally(() => {
+      inflightRequests.delete(storageKey);
+    });
+
+  inflightRequests.set(storageKey, promise);
+  return promise;
+}
+
+export function setClientCacheUserScope(userId?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const nextScope = userId || "anon";
+    const prevScope = window.sessionStorage.getItem(CLIENT_CACHE_SCOPE_KEY);
+    if (prevScope && prevScope !== nextScope) {
+      invalidateAllResourceCaches();
+    }
+    window.sessionStorage.setItem(CLIENT_CACHE_SCOPE_KEY, nextScope);
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
+export function invalidateAllResourceCaches(): void {
+  invalidateVaultCache();
+  invalidateResumesCache();
+  invalidateJobsCache();
+  invalidateMeCache();
+  invalidateSettingsCache();
+  invalidateApplicationsCache();
+  invalidateCoverLettersCache();
+  invalidateUsageLimitsCache();
+}
+
+export function getCachedResumesListTimed<T = unknown>(): TimedCacheEnvelope<T[]> | null {
+  return readTimedCache<T[]>(RESUMES_STORAGE_KEY);
+}
+
+export function invalidateResumesCache(): void {
+  invalidateKey(RESUMES_STORAGE_KEY);
+}
+
+export async function fetchResumesCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+  return fetchTimedResource<T[]>(
+    RESUMES_STORAGE_KEY,
+    async () => {
+      const res = await fetch("/api/v1/resumes", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load resumes");
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : json?.items || [];
+      return list as T[];
+    },
+    options,
+  );
+}
+
+export function getCachedJobsSummary<T = unknown>(): T[] | null {
+  return readTimedCache<T[]>(EXTRA_STORAGE_KEYS.jobsSummary)?.data ?? null;
+}
+
+export function invalidateJobsCache(): void {
+  invalidateKey(EXTRA_STORAGE_KEYS.jobsSummary);
+}
+
+export async function fetchJobsSummaryCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+  return fetchTimedResource<T[]>(
+    EXTRA_STORAGE_KEYS.jobsSummary,
+    async () => {
+      const res = await fetch("/api/v1/jobs?view=summary", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load jobs");
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+      return list as T[];
+    },
+    options,
+  );
+}
+
+export function getCachedMeProfile<T = unknown>(): T | null {
+  return readTimedCache<T>(EXTRA_STORAGE_KEYS.meProfile)?.data ?? null;
+}
+
+export function setCachedMeProfile<T = unknown>(data: T): void {
+  writeTimedCache(EXTRA_STORAGE_KEYS.meProfile, data);
+}
+
+export function invalidateMeCache(): void {
+  invalidateKey(EXTRA_STORAGE_KEYS.meProfile);
+}
+
+export async function fetchMeCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T> {
+  return fetchTimedResource<T>(
+    EXTRA_STORAGE_KEYS.meProfile,
+    async () => {
+      const res = await fetch("/api/v1/me", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load profile");
+      return (await res.json()) as T;
+    },
+    options,
+  );
+}
+
+export function getCachedWorkspaceSettings<T = unknown>(): T | null {
+  return readTimedCache<T>(EXTRA_STORAGE_KEYS.settings)?.data ?? null;
+}
+
+export function setCachedWorkspaceSettings<T = unknown>(data: T): void {
+  writeTimedCache(EXTRA_STORAGE_KEYS.settings, data);
+}
+
+export function invalidateSettingsCache(): void {
+  invalidateKey(EXTRA_STORAGE_KEYS.settings);
+}
+
+export async function fetchSettingsCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T> {
+  return fetchTimedResource<T>(
+    EXTRA_STORAGE_KEYS.settings,
+    async () => {
+      const res = await fetch("/api/v1/settings", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load settings");
+      return (await res.json()) as T;
+    },
+    options,
+  );
+}
+
+export function getCachedApplications<T = unknown>(): T[] | null {
+  return readTimedCache<T[]>(EXTRA_STORAGE_KEYS.applications)?.data ?? null;
+}
+
+export function invalidateApplicationsCache(): void {
+  invalidateKey(EXTRA_STORAGE_KEYS.applications);
+}
+
+export async function fetchApplicationsCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+  return fetchTimedResource<T[]>(
+    EXTRA_STORAGE_KEYS.applications,
+    async () => {
+      const res = await fetch("/api/v1/applications", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load applications");
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+      return list as T[];
+    },
+    options,
+  );
+}
+
+export function getCachedCoverLetters<T = unknown>(): T[] | null {
+  return readTimedCache<T[]>(EXTRA_STORAGE_KEYS.coverLetters)?.data ?? null;
+}
+
+export function invalidateCoverLettersCache(): void {
+  invalidateKey(EXTRA_STORAGE_KEYS.coverLetters);
+}
+
+export async function fetchCoverLettersCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+  return fetchTimedResource<T[]>(
+    EXTRA_STORAGE_KEYS.coverLetters,
+    async () => {
+      const res = await fetch("/api/v1/cover-letters", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load cover letters");
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+      return list as T[];
+    },
+    options,
+  );
+}
+
+export function getCachedUsageLimits<T = unknown>(): T | null {
+  return readTimedCache<T>(EXTRA_STORAGE_KEYS.usageLimits)?.data ?? null;
+}
+
+export function invalidateUsageLimitsCache(): void {
+  invalidateKey(EXTRA_STORAGE_KEYS.usageLimits);
+}
+
+export async function fetchUsageLimitsCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T> {
+  return fetchTimedResource<T>(
+    EXTRA_STORAGE_KEYS.usageLimits,
+    async () => {
+      const res = await fetch("/api/v1/usage/limits", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load usage limits");
+      return (await res.json()) as T;
+    },
+    options,
+  );
 }
 
 export interface AddVaultSkillInput {

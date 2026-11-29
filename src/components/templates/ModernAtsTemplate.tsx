@@ -4,6 +4,7 @@ import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 
 export function ModernAtsTemplate({
   doc,
@@ -97,7 +98,7 @@ export function ModernAtsTemplate({
                       <span className="text-[#10241c] font-semibold"> • {exp.company}</span>
                     </div>
                     <span className="text-[11px] font-medium text-gray-500">
-                      {exp.startDate} – {exp.isCurrent ? "Present" : exp.endDate || "Present"}
+                      {formatResumeDateRange(exp.startDate, exp.endDate, { isCurrent: exp.isCurrent })}
                       {exp.location && ` | ${exp.location}`}
                     </span>
                   </div>
@@ -183,7 +184,7 @@ export function ModernAtsTemplate({
                     <div className="font-bold text-[#10241c]">{edu.institution}</div>
                   </div>
                   <span className="text-[11px] text-gray-500 font-medium">
-                    {edu.startDate} – {edu.endDate || "Present"}
+                    {formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}
                   </span>
                 </div>
               ))}

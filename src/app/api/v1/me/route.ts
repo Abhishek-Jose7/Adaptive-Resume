@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getAuthenticatedUser } from "@/lib/auth/clerk";
+import { getAuthenticatedUser, invalidateAuthUserCache } from "@/lib/auth/clerk";
 import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 import { and, eq, ne } from "drizzle-orm";
@@ -151,6 +151,8 @@ export async function PATCH(req: NextRequest) {
         updatedAt: new Date(),
       })
       .where(eq(users.id, authUser.userId));
+
+    invalidateAuthUserCache(authUser.userId);
 
     const [updated] = await db.select().from(users).where(eq(users.id, authUser.userId)).limit(1);
     return apiSuccess({

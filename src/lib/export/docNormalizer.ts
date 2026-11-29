@@ -8,6 +8,7 @@ import {
   ResumeSectionDoc,
   ResumeBulletDoc,
 } from "@/types/resume";
+import { consolidateAwardsForDisplay } from "@/lib/tailoring/projectAngleSelector";
 
 export interface NormalizedCustomSection {
   id: string;
@@ -168,14 +169,16 @@ export function normalizeResumeForExport(doc: ResumeDoc): NormalizedExportResume
   let awards: ResumeCertification[] = [];
   if (isSectionVisible(doc, ["awards", "award"])) {
     if (doc.awards && doc.awards.length > 0) {
-      awards = doc.awards;
+      awards = consolidateAwardsForDisplay(doc.awards);
     } else if (awardSec?.items?.length) {
-      awards = awardSec.items.map((it) => ({
-        id: it.id,
-        name: it.title || "",
-        issuer: it.organization || "",
-        issueDate: it.dates?.start || it.dates?.end || undefined,
-      }));
+      awards = consolidateAwardsForDisplay(
+        awardSec.items.map((it) => ({
+          id: it.id,
+          name: it.title || "",
+          issuer: it.organization || "",
+          issueDate: it.dates?.start || it.dates?.end || undefined,
+        }))
+      );
     }
   }
 

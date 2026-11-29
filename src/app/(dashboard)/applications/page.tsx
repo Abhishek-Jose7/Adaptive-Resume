@@ -4,10 +4,19 @@ import React, { useState, useEffect } from "react";
 import { ApplicationKanbanBoard, ApplicationItem } from "@/components/applications/ApplicationKanbanBoard";
 import { ApplicationStatus } from "@/lib/services/applicationService";
 import { InterviewModal } from "@/components/applications/InterviewModal";
-import { Plus, RefreshCw, Calendar, Trash2, X, Mail, AlertTriangle, Copy, Check, ExternalLink } from "lucide-react";
+import { Plus, Calendar, Trash2, X, Mail, AlertTriangle, Copy, Check, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { Tabs } from "@/components/ui/Tabs";
 import { computeStaleStageInfo } from "@/lib/utils/applicationStageUtils";
+import { KanbanBoardSkeleton, InlineSpinner } from "@/components/ui/LoadingSkeletons";
+import {
+  fetchApplicationsCached,
+  fetchJobsSummaryCached,
+  getCachedApplications,
+  getCachedJobsSummary,
+  invalidateApplicationsCache,
+  invalidateCoverLettersCache,
+} from "@/lib/cache/vaultClientCache";
 
 interface GeneratedFollowUp {
   applicationId: string;
@@ -37,23 +46,15 @@ export default function ApplicationsPage() {
 
   const [availableJobs, setAvailableJobs] = useState<Array<{ id: string; title: string; company: string }>>([]);
 
-  const fetchApplications = async () => {
-    setLoading(true);
+  const fetchApplications = async (forceRefresh = false) => {
+    if (!getCachedApplications()) setLoading(true);
     try {
-      const [res, jobsRes] = await Promise.all([
-        fetch("/api/v1/applications"),
-        fetch("/api/v1/jobs"),
+      const [appsList, jobsList] = await Promise.all([
+        fetchApplicationsCached<ApplicationItem>({ forceRefresh }),
+        fetchJobsSummaryCached<{ id: string; title: string; company: string }>({ forceRefresh }),
       ]);
-      const [appsJson, jobsJson] = await Promise.all([
-        res.ok ? res.json() : Promise.resolve(null),
-        jobsRes.ok ? jobsRes.json() : Promise.resolve(null),
-      ]);
-      if (appsJson) {
-        setApplications(appsJson.data || appsJson || []);
-      }
-      if (jobsJson) {
-        setAvailableJobs(jobsJson.data || jobsJson || []);
-      }
+      setApplications(appsList);
+      setAvailableJobs(jobsList);
     } catch (err) {
       console.error("Failed to load applications", err);
     } finally {
@@ -62,7 +63,16 @@ export default function ApplicationsPage() {
   };
 
   useEffect(() => {
-    fetchApplications();
+    const cachedApps = getCachedApplications<ApplicationItem>();
+    const cachedJobs = getCachedJobsSummary<{ id: string; title: string; company: string }>();
+    if (cachedApps) {
+      setApplications(cachedApps);
+      setLoading(false);
+    }
+    if (cachedJobs) {
+      setAvailableJobs(cachedJobs);
+    }
+    void fetchApplications(false);
   }, []);
 
   const handleStatusChange = async (id: string, newStatus: ApplicationStatus) => {
@@ -76,9 +86,10 @@ export default function ApplicationsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
       });
+      invalidateApplicationsCache();
     } catch (err) {
       console.error("Failed to update status", err);
-      fetchApplications();
+      void fetchApplications(true);
     }
   };
 
@@ -88,9 +99,10 @@ export default function ApplicationsPage() {
     setApplications((prev) => prev.filter((app) => app.id !== id));
     try {
       await fetch(`/api/v1/applications/${id}`, { method: "DELETE" });
+      invalidateApplicationsCache();
     } catch (err) {
       console.error("Failed to delete application", err);
-      fetchApplications();
+      void fetchApplications(true);
     }
   };
 
@@ -111,12 +123,13 @@ export default function ApplicationsPage() {
       });
 
       if (res.ok) {
+        invalidateApplicationsCache();
         setShowCreateModal(false);
         setJobId("");
         setNotes("");
         setAppliedAt("");
         setFollowUpAt("");
-        await fetchApplications();
+        await fetchApplications(true);
       }
     } catch (err) {
       console.error("Failed to create application", err);
@@ -137,6 +150,7 @@ export default function ApplicationsPage() {
       });
       const json = await res.json();
       if (res.ok) {
+        invalidateCoverLettersCache();
         setFollowUpDraft(json?.data ?? json);
       }
     } catch (err) {
@@ -188,8 +202,12 @@ export default function ApplicationsPage() {
             disabled={draftingFollowUpId === staleApps[0].id}
             className="btn btn-sm self-start bg-sheet text-ink sm:self-auto"
           >
-            <Mail className="h-3.5 w-3.5" />
-            {draftingFollowUpId === staleApps[0].id ? "Drafting..." : "Draft top follow-up"}
+            {draftingFollowUpId === staleApps[0].id ? (
+              <InlineSpinner />
+            ) : (
+              <Mail className="h-3.5 w-3.5" />
+            )}
+            {draftingFollowUpId === staleApps[0].id ? "Drafting…" : "Draft top follow-up"}
           </button>
         </div>
       )}
@@ -204,84 +222,81 @@ export default function ApplicationsPage() {
           ]}
           className="flex-1 border-b-0 sm:flex-none"
         >
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-[13px] text-graphite">
-          <RefreshCw className="h-4 w-4 animate-spin text-stamp" />
-          Reading your pipeline
-        </div>
-      ) : viewMode === "kanban" ? (
-        <ApplicationKanbanBoard
-          applications={applications}
-          onStatusChange={handleStatusChange}
-          onDelete={handleDelete}
-          onOpenInterviews={(app) => setSelectedAppForInterview(app)}
-          onDraftFollowUp={(app) => handleDraftFollowUp(app)}
-        />
-      ) : (
-        <div className="panel overflow-x-auto">
-          <table className="w-full text-left text-[13px]">
-            <thead className="border-b border-rule bg-paper-alt text-[12px] text-graphite">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Role</th>
-                <th className="px-4 py-2.5 font-medium">Company</th>
-                <th className="px-4 py-2.5 font-medium">Stage</th>
-                <th className="px-4 py-2.5 font-medium">Age</th>
-                <th className="px-4 py-2.5 font-medium">Applied</th>
-                <th className="px-4 py-2.5 font-medium">Follow up</th>
-                <th className="px-4 py-2.5 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-rule">
-              {applications.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-graphite">
-                    Nothing tracked yet. Add the first application to start the pipeline.
-                  </td>
-                </tr>
-              ) : (
-                applications.map((app) => {
-                  const stageMeta =
-                    typeof app.daysInStage === "number"
-                      ? { daysInStage: app.daysInStage, isStale: Boolean(app.isStale) }
-                      : computeStaleStageInfo(app);
-                  return (
-                    <tr key={app.id} className="hover:bg-paper-alt">
-                      <td className="px-4 py-3 font-medium">{app.jobTitle || "Untitled"}</td>
-                      <td className="px-4 py-3 text-graphite">{app.jobCompany || "—"}</td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex border border-rule-strong px-2 py-0.5 font-mono text-[10.5px] text-graphite">
-                          {app.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[11px]">
-                        <span className={stageMeta.isStale ? "font-semibold text-marker-dark" : "text-graphite"}>
-                          {stageMeta.daysInStage}d{stageMeta.isStale ? " · stale" : ""}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-graphite">{app.appliedAt ? new Date(app.appliedAt).toLocaleDateString() : "—"}</td>
-                      <td className="px-4 py-3 text-marker-dark">{app.followUpAt ? new Date(app.followUpAt).toLocaleDateString() : "—"}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            onClick={() => handleDraftFollowUp(app)}
-                            disabled={draftingFollowUpId === app.id}
-                            className="btn btn-sm"
-                          >
-                            <Mail className="h-3.5 w-3.5" strokeWidth={1.7} />
-                            Follow up
-                          </button>
-                          <button onClick={() => setSelectedAppForInterview(app)} className="btn btn-sm"><Calendar className="h-3.5 w-3.5" strokeWidth={1.7} />Rounds &amp; Prep</button>
-                          <button onClick={() => handleDelete(app.id)} className="btn btn-icon hover:text-alarm" aria-label="Delete application"><Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} /></button>
-                        </div>
+          {loading ? (
+            <KanbanBoardSkeleton />
+          ) : viewMode === "kanban" ? (
+            <ApplicationKanbanBoard
+              applications={applications}
+              onStatusChange={handleStatusChange}
+              onDelete={handleDelete}
+              onOpenInterviews={(app) => setSelectedAppForInterview(app)}
+              onDraftFollowUp={(app) => handleDraftFollowUp(app)}
+            />
+          ) : (
+            <div className="panel overflow-x-auto">
+              <table className="w-full text-left text-[13px]">
+                <thead className="border-b border-rule bg-paper-alt text-[12px] text-graphite">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">Role</th>
+                    <th className="px-4 py-2.5 font-medium">Company</th>
+                    <th className="px-4 py-2.5 font-medium">Stage</th>
+                    <th className="px-4 py-2.5 font-medium">Age</th>
+                    <th className="px-4 py-2.5 font-medium">Applied</th>
+                    <th className="px-4 py-2.5 font-medium">Follow up</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rule">
+                  {applications.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center text-graphite">
+                        Nothing tracked yet. Add the first application to start the pipeline.
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                  ) : (
+                    applications.map((app) => {
+                      const stageMeta =
+                        typeof app.daysInStage === "number"
+                          ? { daysInStage: app.daysInStage, isStale: Boolean(app.isStale) }
+                          : computeStaleStageInfo(app);
+                      return (
+                        <tr key={app.id} className="hover:bg-paper-alt">
+                          <td className="px-4 py-3 font-medium">{app.jobTitle || "Untitled"}</td>
+                          <td className="px-4 py-3 text-graphite">{app.jobCompany || "—"}</td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex border border-rule-strong px-2 py-0.5 font-mono text-[10.5px] text-graphite">
+                              {app.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px]">
+                            <span className={stageMeta.isStale ? "font-semibold text-marker-dark" : "text-graphite"}>
+                              {stageMeta.daysInStage}d{stageMeta.isStale ? " · stale" : ""}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-graphite">{app.appliedAt ? new Date(app.appliedAt).toLocaleDateString() : "—"}</td>
+                          <td className="px-4 py-3 text-marker-dark">{app.followUpAt ? new Date(app.followUpAt).toLocaleDateString() : "—"}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => handleDraftFollowUp(app)}
+                                disabled={draftingFollowUpId === app.id}
+                                className="btn btn-sm"
+                              >
+                                <Mail className="h-3.5 w-3.5" strokeWidth={1.7} />
+                                Follow up
+                              </button>
+                              <button onClick={() => setSelectedAppForInterview(app)} className="btn btn-sm"><Calendar className="h-3.5 w-3.5" strokeWidth={1.7} />Rounds &amp; Prep</button>
+                              <button onClick={() => handleDelete(app.id)} className="btn btn-icon hover:text-alarm" aria-label="Delete application"><Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} /></button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Tabs>
         <span className="folio hidden sm:block">{applications.length} records</span>
       </div>
@@ -361,8 +376,15 @@ export default function ApplicationsPage() {
                 <button type="button" onClick={() => setShowCreateModal(false)} className="btn btn-quiet">
                   Cancel
                 </button>
-                <button type="submit" disabled={saving} className="btn btn-primary">
-                  {saving ? "Saving" : "Add record"}
+                <button type="submit" disabled={saving} className="btn btn-primary inline-flex items-center gap-2">
+                  {saving ? (
+                    <>
+                      <InlineSpinner />
+                      Saving…
+                    </>
+                  ) : (
+                    "Add record"
+                  )}
                 </button>
               </div>
             </form>
@@ -377,7 +399,10 @@ export default function ApplicationsPage() {
           applicationId={selectedAppForInterview.id}
           companyName={selectedAppForInterview.jobCompany || "Company"}
           jobTitle={selectedAppForInterview.jobTitle || "Role"}
-          onInterviewUpdated={fetchApplications}
+          onInterviewUpdated={() => {
+            invalidateApplicationsCache();
+            void fetchApplications(true);
+          }}
         />
       )}
 

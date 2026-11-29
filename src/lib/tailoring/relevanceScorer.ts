@@ -1,5 +1,6 @@
 import { AchievementBullet, BankEntry } from "@/types/bank";
 import { JDAnalysis } from "@/types/job";
+import { matchesTermWithBoundary } from "@/lib/tailoring/projectAngleSelector";
 
 export interface BulletRelevanceBreakdown {
   bulletId: string;
@@ -53,12 +54,12 @@ export class RelevanceScorer {
       (k) => k.priority === "must_have" && k.userOverride !== "removed"
     );
     for (const kw of mustHaveKws) {
-      const matchInBullet = bulletLower.includes(kw.canonical.toLowerCase());
-      const matchInSynonyms = kw.synonyms.some((s) => bulletLower.includes(s.toLowerCase()));
+      const matchInBullet = matchesTermWithBoundary(bullet.text, kw.canonical);
+      const matchInSynonyms = kw.synonyms.some((s) => matchesTermWithBoundary(bullet.text, s));
       const matchInFacts = bullet.facts?.some(
         (f) =>
-          f.valueText.toLowerCase().includes(kw.canonical.toLowerCase()) ||
-          kw.synonyms.some((s) => f.valueText.toLowerCase().includes(s.toLowerCase()))
+          matchesTermWithBoundary(f.valueText, kw.canonical) ||
+          kw.synonyms.some((s) => matchesTermWithBoundary(f.valueText, s))
       );
 
       if (matchInBullet || matchInSynonyms || matchInFacts) {

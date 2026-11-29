@@ -3,7 +3,7 @@
 import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
-import { formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
+import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 
 export interface TemplateProps {
   doc: ResumeDoc;
@@ -105,8 +105,9 @@ export function ClassicAtsTemplate({
             </h2>
             <div className="space-y-1.5 mt-1">
               {doc.experience.map((exp) => {
-                const start = formatResumeDate(exp.startDate);
-                const end = exp.isCurrent ? "Present" : formatResumeDate(exp.endDate) || "Present";
+                const dateRange = formatResumeDateRange(exp.startDate, exp.endDate, {
+                  isCurrent: exp.isCurrent,
+                });
                 return (
                   <div
                     key={exp.id}
@@ -116,7 +117,7 @@ export function ClassicAtsTemplate({
                     <div className="flex justify-between items-baseline text-gray-900" style={{ fontSize: "1em" }}>
                       <span className="font-bold">{exp.position}</span>
                       <span className="font-normal text-gray-800 shrink-0 ml-2" style={{ fontSize: "0.94em" }}>
-                        {start ? `${start} – ${end}` : end}
+                        {dateRange}
                       </span>
                     </div>
                     <div className="flex justify-between items-baseline italic text-gray-700" style={{ fontSize: "0.95em" }}>
@@ -205,9 +206,9 @@ export function ClassicAtsTemplate({
             </h2>
             <div className="space-y-1 mt-1">
               {doc.education.map((edu) => {
-                const start = formatResumeDate(edu.startDate);
-                const end = formatResumeDate(edu.endDate) || "Present";
-                const dateRange = start ? `${start} – ${end}` : end;
+                const dateRange = formatResumeDateRange(edu.startDate, edu.endDate, {
+                  isEducation: true,
+                });
                 return (
                   <div
                     key={edu.id}

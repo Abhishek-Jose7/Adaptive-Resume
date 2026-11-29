@@ -20,7 +20,7 @@ function createClient() {
   const dnsFallbackEnabled = process.env.DATABASE_DNS_FALLBACK === "doh";
   return postgres(connectionString, {
     max: isServerless ? 5 : 10,
-    idle_timeout: 20,
+    idle_timeout: 60,
     connect_timeout: 10,
     prepare: false, // Recommended for Neon connection pooling (PgBouncer mode)
     ssl: connectionString.includes("neon.tech") ? { rejectUnauthorized: false } : undefined,

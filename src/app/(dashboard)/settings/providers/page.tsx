@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Key, ShieldCheck, CheckCircle2, AlertCircle, Trash2, RefreshCw, Plus } from "lucide-react";
+import { Key, ShieldCheck, CheckCircle2, AlertCircle, Trash2, RefreshCw } from "lucide-react";
 import { SettingsNav } from "@/components/settings/SettingsNav";
+import { InlineSpinner, ShimmerBar } from "@/components/ui/LoadingSkeletons";
 
 interface CredentialSummary {
   id: string;
@@ -163,7 +164,17 @@ export default function ProvidersSettingsPage() {
           </div>
 
           {loading ? (
-            <p className="py-8 text-center text-[13px] text-[#536259]">Reading the vault...</p>
+            <div className="space-y-3 py-2" role="status" aria-label="Loading credentials">
+              {[0, 1].map((row) => (
+                <div key={row} className="flex items-center justify-between gap-4 border-b border-[rgba(16,36,28,0.1)] pb-3 last:border-b-0">
+                  <div className="space-y-2 flex-1">
+                    <ShimmerBar className="h-4 w-32" />
+                    <ShimmerBar className="h-3 w-44" />
+                  </div>
+                  <ShimmerBar className="h-8 w-16" />
+                </div>
+              ))}
+            </div>
           ) : credentials.length === 0 ? (
             <div className="py-8 text-left">
               <p className="text-[15px] font-bold text-[#10241c]">Running on the local engine</p>
@@ -273,8 +284,8 @@ export default function ProvidersSettingsPage() {
               disabled={submitting || !apiKey.trim()}
               className="w-full h-11 inline-flex items-center justify-center gap-2 rounded bg-[#10241c] text-[#eee9df] text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-sm hover:shadow-[3px_3px_0_#d8c49b]"
             >
-              <Key className="h-4 w-4" strokeWidth={1.8} />
-              {submitting ? "Encrypting and storing..." : "Save key"}
+              {submitting ? <InlineSpinner /> : <Key className="h-4 w-4" strokeWidth={1.8} />}
+              {submitting ? "Encrypting and storing…" : "Save key"}
             </button>
           </form>
         </section>

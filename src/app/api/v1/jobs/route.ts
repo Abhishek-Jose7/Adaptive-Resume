@@ -4,6 +4,7 @@ import { db } from "@/lib/db/client";
 import { jobs } from "@/lib/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { JobScraperService } from "@/lib/services/jobScraperService";
+import { sanitizeRoleTitle } from "@/lib/scoring/roleFitInsight";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
 import { z } from "zod";
 
@@ -19,6 +20,28 @@ const IngestJobSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const user = await getAuthenticatedUser(req);
+    const view = req.nextUrl.searchParams.get("view");
+
+    if (view === "summary") {
+      const summaryJobs = await db
+        .select({
+          id: jobs.id,
+          userId: jobs.userId,
+          title: jobs.title,
+          company: jobs.company,
+          location: jobs.location,
+          sourceUrl: jobs.sourceUrl,
+          contentHash: jobs.contentHash,
+          createdAt: jobs.createdAt,
+          updatedAt: jobs.updatedAt,
+        })
+        .from(jobs)
+        .where(eq(jobs.userId, user.userId))
+        .orderBy(desc(jobs.createdAt));
+
+      return apiSuccess(summaryJobs);
+    }
+
     const userJobs = await db
       .select()
       .from(jobs)
@@ -58,6 +81,7 @@ export async function POST(req: NextRequest) {
     }
 
     const contentHash = JobScraperService.computeContentHash(rawText);
+    const resolvedTitle = sanitizeRoleTitle(title, rawText);
 
     // Deduplication check: check if this user already saved this exact JD content
     const [existing] = await db
@@ -67,6 +91,14 @@ export async function POST(req: NextRequest) {
       .limit(1);
 
     if (existing) {
+      const cleanedExistingTitle = sanitizeRoleTitle(existing.title, existing.rawText);
+      if (cleanedExistingTitle !== existing.title && cleanedExistingTitle !== "Target Role") {
+        await db
+          .update(jobs)
+          .set({ title: cleanedExistingTitle })
+          .where(eq(jobs.id, existing.id));
+        existing.title = cleanedExistingTitle;
+      }
       return apiSuccess({ job: existing, isExisting: true }, 200);
     }
 
@@ -75,7 +107,7 @@ export async function POST(req: NextRequest) {
     await db.insert(jobs).values({
       id: jobId,
       userId: user.userId,
-      title: title || "Target Role",
+      title: resolvedTitle || "Target Role",
       company: company || "Target Company",
       location: location || null,
       sourceUrl: sourceUrl || null,

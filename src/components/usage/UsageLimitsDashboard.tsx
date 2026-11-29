@@ -4,19 +4,18 @@ import React, { useState, useEffect } from "react";
 import { RefreshCw, Key } from "lucide-react";
 import { FreeTierUsageReport } from "@/lib/services/usageLimitService";
 import Link from "next/link";
+import { ShimmerBar } from "@/components/ui/LoadingSkeletons";
+import { fetchUsageLimitsCached, getCachedUsageLimits } from "@/lib/cache/vaultClientCache";
 
 export function UsageLimitsDashboard() {
   const [report, setReport] = useState<FreeTierUsageReport | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchReport = async () => {
-    setLoading(true);
+  const fetchReport = async (forceRefresh = false) => {
+    if (!getCachedUsageLimits()) setLoading(true);
     try {
-      const res = await fetch("/api/v1/usage/limits");
-      if (res.ok) {
-        const data = await res.json();
-        setReport(data);
-      }
+      const data = await fetchUsageLimitsCached<FreeTierUsageReport>({ forceRefresh });
+      setReport(data);
     } catch (err) {
       console.error(err);
     } finally {
@@ -25,7 +24,12 @@ export function UsageLimitsDashboard() {
   };
 
   useEffect(() => {
-    fetchReport();
+    const cached = getCachedUsageLimits<FreeTierUsageReport>();
+    if (cached) {
+      setReport(cached);
+      setLoading(false);
+    }
+    void fetchReport(false);
   }, []);
 
   const pct = (used: number, limit: number) => {
@@ -36,11 +40,22 @@ export function UsageLimitsDashboard() {
   const meterColor = (p: number) =>
     p >= 90 ? "var(--alarm)" : p >= 70 ? "var(--marker)" : "var(--stamp)";
 
-  if (loading) {
+  if (loading && !report) {
     return (
-      <div className="panel flex items-center gap-2 px-5 py-6 text-[13px] text-graphite">
-        <RefreshCw className="h-4 w-4 animate-spin text-stamp" />
-        Reading this month&apos;s usage
+      <div className="panel divide-y divide-rule" role="status" aria-label="Loading usage">
+        <div className="flex items-center justify-between px-4 py-3 sm:px-5">
+          <ShimmerBar className="h-4 w-36" />
+          <ShimmerBar className="h-6 w-16" />
+        </div>
+        {[0, 1, 2, 3].map((row) => (
+          <div key={row} className="space-y-2 px-4 py-3.5 sm:px-5">
+            <div className="flex justify-between">
+              <ShimmerBar className="h-4 w-44" />
+              <ShimmerBar className="h-3.5 w-16" />
+            </div>
+            <ShimmerBar className="h-2 w-full" />
+          </div>
+        ))}
       </div>
     );
   }
@@ -49,7 +64,7 @@ export function UsageLimitsDashboard() {
     return (
       <div className="panel px-5 py-6">
         <p className="text-[13px] text-graphite">The usage report could not be read.</p>
-        <button onClick={fetchReport} className="btn btn-sm mt-3">
+        <button onClick={() => void fetchReport(true)} className="btn btn-sm mt-3">
           Try again
         </button>
       </div>
@@ -101,7 +116,7 @@ export function UsageLimitsDashboard() {
           <span className="border border-rule px-1.5 py-0.5 font-mono text-[10.5px] text-graphite">
             {report.hasCustomApiKey ? `byok · ${report.activeProvider}` : "built-in engine"}
           </span>
-          <button onClick={fetchReport} className="btn btn-icon" aria-label="Refresh usage">
+          <button onClick={() => void fetchReport(true)} className="btn btn-icon" aria-label="Refresh usage">
             <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.7} />
           </button>
         </div>

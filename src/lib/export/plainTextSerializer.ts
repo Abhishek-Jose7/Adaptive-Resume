@@ -1,5 +1,7 @@
 import { ResumeDoc } from "@/types/resume";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
+import { isPipeTechStackLine } from "@/lib/tailoring/projectAngleSelector";
 import { normalizeResumeForExport } from "./docNormalizer";
 
 export class PlainTextSerializer {
@@ -52,11 +54,13 @@ export class PlainTextSerializer {
         lines.push("PROFESSIONAL EXPERIENCE");
         lines.push("-".repeat(23));
         for (const exp of normalized.experiences) {
-          const dates = `${exp.startDate} - ${exp.isCurrent ? "Present" : exp.endDate || "Present"}`;
-          lines.push(`${exp.position} | ${exp.company} (${dates})`);
+          const dates = formatResumeDateRange(exp.startDate, exp.endDate, {
+            isCurrent: exp.isCurrent,
+          });
+          lines.push(`${exp.position} | ${exp.company}${dates ? ` (${dates})` : ""}`);
           if (exp.location) lines.push(`Location: ${exp.location}`);
           for (const bullet of exp.bullets || []) {
-            lines.push(`  * ${bullet.text}`);
+            lines.push(`  * ${bullet.text.replace(/\s+/g, " ").trim()}`);
           }
           lines.push("");
         }
@@ -67,7 +71,10 @@ export class PlainTextSerializer {
         lines.push("-".repeat(9));
         for (const edu of normalized.educations) {
           const degree = edu.degree ? `${edu.degree}${edu.field ? ` in ${edu.field}` : ""}` : "Degree";
-          lines.push(`${degree} - ${edu.institution} (${edu.startDate} - ${edu.endDate || "Present"})`);
+          const eduDates = formatResumeDateRange(edu.startDate, edu.endDate, {
+            isEducation: true,
+          });
+          lines.push(`${degree} - ${edu.institution}${eduDates ? ` (${eduDates})` : ""}`);
         }
         lines.push("");
       },
@@ -91,13 +98,20 @@ export class PlainTextSerializer {
         lines.push("KEY PROJECTS");
         lines.push("-".repeat(12));
         for (const proj of normalized.projects) {
+          const firstBullet = proj.bullets?.[0]?.text || "";
+          const hasStackBullet = isPipeTechStackLine(firstBullet);
+          const stackLine = hasStackBullet
+            ? firstBullet.replace(/\.$/, "")
+            : proj.description
+              ? shortenProjectDescription(proj.description) || proj.description
+              : "";
+          const displayBullets = hasStackBullet ? proj.bullets.slice(1) : proj.bullets || [];
           lines.push(`${proj.name}${proj.role ? ` (${proj.role})` : ""}${proj.url ? ` - ${proj.url}` : ""}`);
-          if (proj.description) {
-            const shortDesc = shortenProjectDescription(proj.description) || proj.description;
-            lines.push(`  ${shortDesc}`);
+          if (stackLine) {
+            lines.push(`  ${stackLine}`);
           }
-          for (const b of proj.bullets || []) {
-            lines.push(`  * ${b.text}`);
+          for (const b of displayBullets) {
+            lines.push(`  * ${b.text.replace(/\s+/g, " ").trim()}`);
           }
           lines.push("");
         }
@@ -107,7 +121,8 @@ export class PlainTextSerializer {
         lines.push("ACHIEVEMENTS & AWARDS");
         lines.push("-".repeat(21));
         for (const a of normalized.awards) {
-          lines.push(`* ${a.name}${a.issuer ? ` - ${a.issuer}` : ""}${a.issueDate ? ` (${a.issueDate})` : ""}`);
+          const formattedDate = formatResumeDate(a.issueDate);
+          lines.push(`* ${a.name}${a.issuer ? ` - ${a.issuer}` : ""}${formattedDate ? ` (${formattedDate})` : ""}`);
         }
         lines.push("");
       },

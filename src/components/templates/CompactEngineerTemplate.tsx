@@ -4,6 +4,7 @@ import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 
 export function CompactEngineerTemplate({
   doc,
@@ -148,7 +149,7 @@ export function CompactEngineerTemplate({
                     {exp.location && <span className="text-gray-500 text-[10.5px]"> ({exp.location})</span>}
                   </div>
                   <span className="text-[10px] font-mono font-medium text-gray-600 whitespace-nowrap">
-                    {exp.startDate} – {exp.isCurrent ? "Present" : exp.endDate || "Present"}
+                    {formatResumeDateRange(exp.startDate, exp.endDate, { isCurrent: exp.isCurrent })}
                   </span>
                 </div>
 
@@ -231,7 +232,7 @@ export function CompactEngineerTemplate({
                   <span className="text-[#10241c] font-black"> — {edu.institution}</span>
                 </div>
                 <span className="text-[10px] font-mono text-gray-600 font-medium">
-                  {edu.startDate} – {edu.endDate || "Present"}
+                  {formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}
                 </span>
               </div>
             ))}

@@ -1,6 +1,10 @@
 import { JDAnalysis, JDKeyword, JDResponsibility, SeniorityLevel, WorkMode } from "@/types/job";
 import { JDAnalysisSchema } from "@/lib/validation/job";
-import { ROLE_FIT_TAXONOMY, SOFT_SKILL_TAXONOMY } from "@/lib/scoring/roleFitInsight";
+import {
+  ROLE_FIT_TAXONOMY,
+  SOFT_SKILL_TAXONOMY,
+  extractRoleTitleFromJd,
+} from "@/lib/scoring/roleFitInsight";
 import crypto from "crypto";
 
 export class JDAnalysisService {
@@ -23,6 +27,7 @@ export class JDAnalysisService {
     else if (/\b(engineering manager|eng manager|director)\b/i.test(headerSlice)) seniority = "manager";
     else if (/\b(vp|vice president|cto|executive)\b/i.test(headerSlice)) seniority = "executive";
     else if (/\b(mid|intermediate)\b/i.test(headerSlice)) seniority = "mid";
+    else if (/\b(intern|internship|student researcher)\b/i.test(rawText)) seniority = "intern";
     else if (/\b(senior|sr\.?)\b/i.test(rawText)) seniority = "senior";
 
     // 2. Detect Work Mode
@@ -51,11 +56,23 @@ export class JDAnalysisService {
     for (const item of skillDictionary) {
       const match = rawText.match(item.pattern);
       if (match) {
-        // Must-have if mentioned in requirements / qualifications or repeatedly
+        const matchIdx = match.index || 0;
+        const precedingText = rawText.substring(0, matchIdx);
+        const lastMinIdx = Math.max(
+          precedingText.search(/\b(minimum qualifications|required qualifications|requirements|must have)\b(?![\s\S]*\b(minimum qualifications|required qualifications|requirements|must have)\b)/i),
+          -1
+        );
+        const lastPrefIdx = precedingText.search(
+          /\b(preferred qualifications|nice to have|bonus qualifications|desired qualifications)\b(?![\s\S]*\b(preferred qualifications|nice to have|bonus qualifications|desired qualifications)\b)/i
+        );
+        const inPreferredSection = lastPrefIdx > lastMinIdx;
+        const localWindow = rawText.substring(Math.max(0, matchIdx - 200), matchIdx + 200);
         const isMustHave =
-          /\b(required|requirements|must have|minimum qualifications|proficiency in)\b/i.test(
-            rawText.substring(Math.max(0, (match.index || 0) - 200), (match.index || 0) + 200)
-          ) || (match.index || 0) < rawText.length / 2;
+          !inPreferredSection &&
+          (/\b(required|requirements|must have|minimum qualifications|proficiency in)\b/i.test(
+            localWindow
+          ) ||
+            matchIdx < rawText.length / 2);
 
         keywords.push({
           id: `kw_${crypto.randomUUID().slice(0, 8)}`,
@@ -111,10 +128,12 @@ export class JDAnalysisService {
       detectedConstraints.push("Security clearance requirement mentioned");
     }
 
+    const extractedTitle = extractRoleTitleFromJd(rawText);
+
     const analysis: JDAnalysis = {
       schemaVersion: 1,
       role: {
-        title: null,
+        title: extractedTitle !== "Target Role" ? extractedTitle : null,
         company: null,
         seniority,
         domain: keywords.some((k) => k.category === "domain")

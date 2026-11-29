@@ -221,6 +221,36 @@ export default function ProfilePage() {
         </div>
       )}
 
+      {loading ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12" role="status" aria-label="Loading profile">
+          <div className="target-panel lg:col-span-8 space-y-5">
+            <div className="ar-skeleton h-5 w-48" />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {[0, 1, 2, 3].map((f) => (
+                <div key={f} className="space-y-2">
+                  <div className="ar-skeleton h-3 w-28" />
+                  <div className="ar-skeleton h-10 w-full" />
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-4 border-t border-[rgba(16,36,28,0.12)]">
+              {[0, 1, 2].map((f) => (
+                <div key={f} className="space-y-2">
+                  <div className="ar-skeleton h-3 w-24" />
+                  <div className="ar-skeleton h-10 w-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-5 lg:col-span-4">
+            <div className="vault-panel space-y-3">
+              <div className="ar-skeleton h-5 w-40" />
+              <div className="ar-skeleton h-16 w-full" />
+              <div className="ar-skeleton h-4 w-3/4" />
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Main Form */}
         <section className="target-panel lg:col-span-8">
@@ -465,8 +495,15 @@ export default function ProfilePage() {
                 disabled={loading || saving}
                 className="inline-flex items-center gap-2 rounded bg-[#10241c] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-[#eee9df] hover:opacity-90 disabled:opacity-50 cursor-pointer shadow-sm hover:shadow-[3px_3px_0_#d8c49b] transition-all"
               >
-                <Save className="h-4 w-4" />
-                {saving ? "Saving profile..." : "Save Profile Changes"}
+                {saving ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin"
+                  />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                {saving ? "Saving profile…" : "Save Profile Changes"}
               </button>
             </div>
           </form>
@@ -521,6 +558,7 @@ export default function ProfilePage() {
           </div>
         </aside>
       </div>
+      )}
     </div>
   );
 }

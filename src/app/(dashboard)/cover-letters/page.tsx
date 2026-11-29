@@ -113,7 +113,23 @@ export default function CoverLettersPage() {
       </header>
 
       {loading ? (
-        <div className="py-20 text-center text-[13px] text-graphite">Reading your letters</div>
+        <div className="panel" role="status" aria-label="Loading cover letters">
+          <div className="plate-caption">
+            <div className="ar-skeleton h-3.5 w-20" />
+            <div className="ar-skeleton h-3.5 w-24" />
+          </div>
+          <ul className="divide-y divide-rule">
+            {[0, 1, 2, 3].map((row) => (
+              <li key={row} className="flex items-center gap-3 px-4 py-4 sm:px-5">
+                <div className="flex-1 space-y-2 min-w-0">
+                  <div className="ar-skeleton h-4 w-64 max-w-[85%]" />
+                  <div className="ar-skeleton h-3 w-40" />
+                </div>
+                <div className="ar-skeleton h-7 w-20 shrink-0" />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : letters.length === 0 ? (
         <div className="panel px-6 py-14 text-center">
           <Mail className="mx-auto h-6 w-6 text-rule-strong" strokeWidth={1.4} />
@@ -223,9 +239,19 @@ export default function CoverLettersPage() {
                 <button
                   type="submit"
                   disabled={generating || !selectedJobId}
-                  className="btn btn-primary"
+                  className="btn btn-primary inline-flex items-center gap-2"
                 >
-                  {generating ? "Writing" : "Write letter"}
+                  {generating ? (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin"
+                      />
+                      Writing…
+                    </>
+                  ) : (
+                    "Write letter"
+                  )}
                 </button>
               </div>
             </form>

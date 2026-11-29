@@ -487,9 +487,28 @@ export default function DataBankPage() {
             </div>
 
             {loading ? (
-              <div className="flex items-center justify-center gap-2 py-20 text-[13px] text-graphite">
-                <RefreshCw className="h-4 w-4 animate-spin text-stamp" />
-                Reading your records
+              <div className="space-y-3" role="status" aria-label="Loading Career Vault">
+                {[0, 1, 2, 3].map((card) => (
+                  <div key={card} className="panel px-5 py-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-2 flex-1 min-w-[220px]">
+                        <div className="flex items-center gap-2">
+                          <div className="ar-skeleton h-5 w-20" />
+                          <div className="ar-skeleton h-5 w-48" />
+                        </div>
+                        <div className="ar-skeleton h-3.5 w-60 max-w-full" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="ar-skeleton h-7 w-16" />
+                        <div className="ar-skeleton h-7 w-7" />
+                      </div>
+                    </div>
+                    <div className="space-y-2 border-t border-rule pt-3">
+                      <div className="ar-skeleton h-3.5 w-11/12" />
+                      <div className="ar-skeleton h-3.5 w-4/5" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : loadError && entries.length === 0 ? (
               <div className="panel border-red-700/25 bg-red-50/40 px-6 py-12 text-center">

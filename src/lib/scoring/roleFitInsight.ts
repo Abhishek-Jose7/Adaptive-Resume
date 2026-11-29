@@ -94,7 +94,7 @@ export const ROLE_FIT_TAXONOMY: RoleFitSkillRule[] = [
   },
   {
     canonical: "Scikit-learn",
-    aliases: ["Scikit-learn", "sklearn", "XGBoost", "ML", "Machine Learning"],
+    aliases: ["Scikit-learn", "sklearn", "XGBoost"],
     pattern: /\b(scikit[- ]learn|sklearn|xgboost)\b/i,
     category: "tool",
   },
@@ -106,8 +106,14 @@ export const ROLE_FIT_TAXONOMY: RoleFitSkillRule[] = [
   },
   {
     canonical: "NLP",
-    aliases: ["NLP", "Natural Language Processing"],
-    pattern: /\b(nlp|natural language processing|transformers|hugging ?face)\b/i,
+    aliases: ["NLP", "Natural Language", "Natural Language Processing"],
+    pattern: /\b(nlp|natural language(?: processing)?|nlu|transformers|hugging ?face)\b/i,
+    category: "domain",
+  },
+  {
+    canonical: "Algorithms & Optimization",
+    aliases: ["Algorithms", "Algorithmic Foundations", "Optimization"],
+    pattern: /\b(algorithms?|algorithmic(?:\s+foundations)?|optimization|optimizing)\b/i,
     category: "domain",
   },
   {
@@ -361,7 +367,7 @@ export const SOFT_SKILL_TAXONOMY: RoleFitSkillRule[] = [
   },
 ];
 
-const COMPLEMENTARY_TECH_RULES: RoleFitSkillRule[] = [
+export const COMPLEMENTARY_TECH_RULES: RoleFitSkillRule[] = [
   {
     canonical: "LlamaIndex",
     aliases: ["LlamaIndex"],
@@ -437,6 +443,32 @@ export interface RoleSkillSuggestions {
   softSkills: SuggestedSkillItem[];
 }
 
+export type RoleFitEngineKind = "ai" | "deterministic";
+
+export interface RoleFitAssessmentView {
+  engine: RoleFitEngineKind;
+  providerLabel: string;
+  modelName?: string | null;
+  extractedTitle: string;
+  score: number;
+  suitabilityVerdict: string;
+  summaryInsight: string;
+  matchedSkills: string[];
+  tagOnlySkills: string[];
+  missingSkills: string[];
+  relevantEvidenceLabels: string[];
+  totalFactsCount: number;
+  available: boolean;
+  fallbackReason?: string | null;
+}
+
+export interface DualRoleFitResult {
+  primaryEngine: RoleFitEngineKind;
+  ai: RoleFitAssessmentView;
+  deterministic: RoleFitAssessmentView;
+  suggestedSkills?: RoleSkillSuggestions;
+}
+
 export interface RoleFitInsightResult {
   extractedTitle: string;
   score: number;
@@ -457,39 +489,102 @@ function formatReadableList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
 }
 
+const HEADING_LINE_REGEX =
+  /^(?:minimum|preferred|basic|required|desired|key|core|additional)?\s*(?:qualifications?|requirements?|responsibilities|skills?|experience|education|benefits?|compensation|salary|perks?|about(?:\s+(?:us|the\s+(?:role|job|team|company|program)))?|company|location|overview|summary|description|what you(?:'ll| will) do|what we(?:'re| are) looking for|who you are|how to apply|equal opportunity|note)\s*:?$/i;
+
+const HEADING_PREFIX_REGEX =
+  /^(?:about\b|company\b|location\b|salary\b|compensation\b|benefits?\b|overview\b|responsibilities\b|requirements?\b|qualifications?\b|minimum\b|preferred\b|basic\s+qualifications?\b|what\s+you(?:'ll|\s+will)\s+do\b|what\s+we(?:'re|\s+are)\s+looking\s+for\b|who\s+you\s+are\b|how\s+to\s+apply\b)/i;
+
+export function isHeadingLikeRoleTitle(title: string | null | undefined): boolean {
+  const cleaned = (title || "").replace(/\s+/g, " ").trim();
+  if (!cleaned || cleaned.length < 2) return true;
+  if (/^(target\s+role|target\s+company|untitled)$/i.test(cleaned)) return true;
+  if (cleaned.endsWith(":")) return true;
+  if (HEADING_LINE_REGEX.test(cleaned)) return true;
+  if (HEADING_PREFIX_REGEX.test(cleaned)) return true;
+  return false;
+}
+
+function cleanExtractedRoleTitle(candidate: string): string {
+  return candidate
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[-•*:\s]+|[-•*:;,.\s]+$/g, "")
+    .replace(/\s+(?:roles?|positions?|openings?)$/i, "")
+    .trim();
+}
+
+export function sanitizeRoleTitle(
+  candidateTitle?: string | null,
+  rawText?: string | null
+): string {
+  const cleaned = cleanExtractedRoleTitle(candidateTitle || "");
+  if (cleaned.length >= 3 && cleaned.length <= 60 && !isHeadingLikeRoleTitle(cleaned)) {
+    return cleaned;
+  }
+  if (rawText) {
+    return extractRoleTitleFromJd(rawText);
+  }
+  return "Target Role";
+}
+
 export function extractRoleTitleFromJd(rawText: string): string {
   const labeledMatch = rawText.match(
     /^(?:[-•*]\s*)?(?:role\s*title|job\s*title|position|role|title)\s*:\s*([A-Za-z0-9/+&()., -]{3,60})/im
   );
   if (labeledMatch?.[1]) {
-    const cleaned = labeledMatch[1].split(/[\r\n|•]/)[0].trim();
-    if (cleaned.length >= 3 && cleaned.length <= 60) {
+    const cleaned = cleanExtractedRoleTitle(labeledMatch[1].split(/[\r\n|•]/)[0]);
+    if (cleaned.length >= 3 && cleaned.length <= 60 && !isHeadingLikeRoleTitle(cleaned)) {
       return cleaned;
     }
   }
 
-  const firstLines = rawText
-    .split(/\r?\n/)
-    .map((l) => l.trim().replace(/^[-•*]\s*/, ""))
-    .filter(
-      (l) =>
-        l.length >= 3 &&
-        l.length <= 60 &&
-        !/[.!?]$/.test(l) &&
-        l.split(/\s+/).length <= 7 &&
-        !/^(about|company|location|salary|overview|responsibilities|requirements)/i.test(l)
-    );
-  if (firstLines[0]) {
-    return firstLines[0].slice(0, 60);
+  // Only treat an opening header line as a standalone role title if it appears before
+  // major JD section headings and is not itself a section label.
+  const lines = rawText.split(/\r?\n/).map((l) => l.trim().replace(/^[-•*]\s*/, ""));
+  const topTitleCandidates: string[] = [];
+  for (const line of lines.slice(0, 8)) {
+    if (!line) continue;
+    if (isHeadingLikeRoleTitle(line)) {
+      // Once the JD hits a section header like "Minimum qualifications:", subsequent
+      // short lines are subheadings ("About the job", "Responsibilities"), not titles.
+      break;
+    }
+    if (
+      line.length >= 3 &&
+      line.length <= 60 &&
+      !/[.!?:]$/.test(line) &&
+      !line.includes("|") &&
+      (line.match(/,/g) || []).length <= 1 &&
+      line.split(/\s+/).length <= 7 &&
+      /^[A-Z0-9]/.test(line)
+    ) {
+      topTitleCandidates.push(line);
+    }
+  }
+  if (topTitleCandidates[0]) {
+    return topTitleCandidates[0].slice(0, 60);
   }
 
-  const proseMatch = rawText.match(
-    /(?:looking for an?|seeking an?|hiring an?)\s+([A-Za-z0-9/+& -]{3,45}?)(?=\s+(?:experienced|with|who|to|for|in)\b|[.,;\r\n]|$)/i
-  );
-  if (proseMatch?.[1]) {
-    const cleaned = proseMatch[1].trim();
-    if (cleaned.length >= 3 && cleaned.length <= 55) {
-      return cleaned;
+  const inlinePatterns: RegExp[] = [
+    /(?:^|[.\r\n]\s*)(?:as an?|join (?:us|our team|[A-Z][A-Za-z0-9&. ]{1,25}) as an?)\s+([A-Z][A-Za-z0-9/+& -]{2,50}?)(?=[,;.]|\s+(?:you|we|who|to|in|on|at|across|working)\b)/im,
+    /(?:considered for|applying for|apply for|hiring for|openings? for)\s+(?:an?\s+)?([A-Z][A-Za-z0-9/+& -]{2,50}?)\s+(?:positions?|roles?|openings?|internships?)\b/i,
+    /(?:looking for an?|seeking an?|hiring an?)\s+([A-Za-z0-9/+& -]{3,45}?)(?=\s+(?:experienced|with|who|to|for|in)\b|[.,;\r\n]|$)/i,
+    /\bthe\s+([A-Z][A-Za-z0-9/+& -]{2,45}?)\s+(?:Program|Fellowship|Apprenticeship)\b/,
+  ];
+
+  for (const pattern of inlinePatterns) {
+    const match = rawText.match(pattern);
+    if (match?.[1]) {
+      const cleaned = cleanExtractedRoleTitle(match[1]);
+      if (
+        cleaned.length >= 3 &&
+        cleaned.length <= 55 &&
+        cleaned.split(/\s+/).length <= 6 &&
+        !isHeadingLikeRoleTitle(cleaned)
+      ) {
+        return cleaned;
+      }
     }
   }
 
@@ -527,14 +622,18 @@ function buildVaultSearchBlob(entries: VaultEntryLite[]): string {
   return parts.join(" \n ");
 }
 
-function isRuleRecordedInVault(rule: RoleFitSkillRule, vaultBlob: string, vaultBlobLower: string): boolean {
+function matchesWholeSkillTerm(text: string, term: string): boolean {
+  const clean = term.trim();
+  if (clean.length < 2) return false;
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?<![a-z0-9+#.])${escaped}(?![a-z0-9+#.])`, "i");
+  return pattern.test(text);
+}
+
+function isRuleRecordedInVault(rule: RoleFitSkillRule, vaultBlob: string, _vaultBlobLower: string): boolean {
   if (rule.pattern.test(vaultBlob)) return true;
-  const canonicalLower = rule.canonical.toLowerCase();
-  if (canonicalLower.length >= 3 && vaultBlobLower.includes(canonicalLower)) return true;
-  return rule.aliases.some((alias) => {
-    const clean = alias.trim().toLowerCase();
-    return clean.length >= 3 && vaultBlobLower.includes(clean);
-  });
+  if (rule.canonical.length >= 3 && matchesWholeSkillTerm(vaultBlob, rule.canonical)) return true;
+  return rule.aliases.some((alias) => matchesWholeSkillTerm(vaultBlob, alias));
 }
 
 /**

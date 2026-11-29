@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { ResumeDoc } from "@/types/resume";
-import { formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
+import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 import { normalizeResumeForExport } from "@/lib/export/docNormalizer";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
 import { normalizeDistinctAwardIssuer } from "@/lib/tailoring/projectAngleSelector";
@@ -203,9 +203,9 @@ export function generateResumePdfBlob(
         for (let eIdx = 0; eIdx < normalized.experiences.length; eIdx++) {
           const exp = normalized.experiences[eIdx];
           if (!ensureSpace(26)) break;
-          const start = formatResumeDate(exp.startDate);
-          const end = exp.isCurrent ? "Present" : formatResumeDate(exp.endDate) || "Present";
-          const dateStr = start ? `${start} – ${end}` : end;
+          const dateStr = formatResumeDateRange(exp.startDate, exp.endDate, {
+            isCurrent: exp.isCurrent,
+          });
 
           pdf.setFont("times", "bold");
           pdf.setFontSize(preset.basePt - 0.1);
@@ -278,9 +278,9 @@ export function generateResumePdfBlob(
         drawSectionHeading("Education");
         for (const edu of normalized.educations) {
           if (!ensureSpace(22)) break;
-          const start = formatResumeDate(edu.startDate);
-          const end = formatResumeDate(edu.endDate) || "Present";
-          const dateRange = start ? `${start} – ${end}` : end;
+          const dateRange = formatResumeDateRange(edu.startDate, edu.endDate, {
+            isEducation: true,
+          });
 
           pdf.setFont("times", "bold");
           pdf.setFontSize(preset.basePt - 0.2);

@@ -3,7 +3,7 @@
 import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
-import { formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
+import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 import { TemplateProps } from "./ClassicAtsTemplate";
 
 function isPipeTechLine(text: string): boolean {
@@ -111,8 +111,9 @@ export function DenseSinglePageTemplate({
             </h2>
             <div className="mt-0.5 space-y-1">
               {doc.experience.map((exp) => {
-                const start = formatResumeDate(exp.startDate);
-                const end = exp.isCurrent ? "Present" : formatResumeDate(exp.endDate) || "Present";
+                const dateRange = formatResumeDateRange(exp.startDate, exp.endDate, {
+                  isCurrent: exp.isCurrent,
+                });
                 return (
                   <div
                     key={exp.id}
@@ -133,7 +134,7 @@ export function DenseSinglePageTemplate({
                         )}
                       </span>
                       <span className="shrink-0 ml-2 text-gray-800" style={{ fontSize: "0.95em" }}>
-                        {start ? `${start} – ${end}` : end}
+                        {dateRange}
                       </span>
                     </div>
                     {exp.bullets && exp.bullets.length > 0 && (
@@ -220,9 +221,9 @@ export function DenseSinglePageTemplate({
             </h2>
             <div className="mt-0.5 space-y-0.5">
               {doc.education.map((edu) => {
-                const start = formatResumeDate(edu.startDate);
-                const end = formatResumeDate(edu.endDate) || "Present";
-                const dateRange = start ? `${start} – ${end}` : end;
+                const dateRange = formatResumeDateRange(edu.startDate, edu.endDate, {
+                  isEducation: true,
+                });
                 return (
                   <div
                     key={edu.id}

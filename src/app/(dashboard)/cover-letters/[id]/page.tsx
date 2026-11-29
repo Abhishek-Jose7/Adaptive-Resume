@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Save, Copy, Check, Printer } from "lucide-react";
 import Link from "next/link";
+import { DetailDocumentSkeleton, InlineSpinner } from "@/components/ui/LoadingSkeletons";
+import { invalidateCoverLettersCache } from "@/lib/cache/vaultClientCache";
 
 interface CoverLetterData {
   id: string;
@@ -59,6 +61,7 @@ export default function CoverLetterDetailPage() {
       if (res.ok) {
         const json = await res.json();
         setLetter(json.data || json);
+        invalidateCoverLettersCache();
       }
     } catch (err) {
       console.error("Save error:", err);
@@ -74,7 +77,11 @@ export default function CoverLetterDetailPage() {
   };
 
   if (loading) {
-    return <p className="py-20 text-center text-[13px] text-graphite">Reading the letter</p>;
+    return (
+      <div className="mx-auto max-w-3xl">
+        <DetailDocumentSkeleton />
+      </div>
+    );
   }
 
   if (!letter) {
@@ -127,9 +134,9 @@ export default function CoverLetterDetailPage() {
               <Printer className="h-3.5 w-3.5" strokeWidth={1.7} />
               Print
             </button>
-            <button onClick={handleSave} disabled={saving} className="btn btn-sm btn-primary">
-              <Save className="h-3.5 w-3.5" strokeWidth={1.8} />
-              {saving ? "Saving" : "Save"}
+            <button onClick={handleSave} disabled={saving} className="btn btn-sm btn-primary inline-flex items-center gap-1.5">
+              {saving ? <InlineSpinner /> : <Save className="h-3.5 w-3.5" strokeWidth={1.8} />}
+              {saving ? "Saving…" : "Save"}
             </button>
           </div>
         </div>

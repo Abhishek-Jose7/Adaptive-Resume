@@ -4,6 +4,7 @@ import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 
 export function TechnicalScholarTemplate({
   doc,
@@ -122,7 +123,7 @@ export function TechnicalScholarTemplate({
                     <span className="text-gray-600"> @ {exp.company}</span>
                   </div>
                   <span className="text-[11px] text-gray-500">
-                    [{exp.startDate} - {exp.isCurrent ? "Present" : exp.endDate || "Present"}]
+                    [{formatResumeDateRange(exp.startDate, exp.endDate, { isCurrent: exp.isCurrent })}]
                   </span>
                 </div>
 
@@ -203,7 +204,7 @@ export function TechnicalScholarTemplate({
                   <span className="text-gray-900 font-bold">{edu.institution}</span>
                 </div>
                 <span className="text-[11px] text-gray-500 font-mono">
-                  {edu.startDate} - {edu.endDate || "Present"}
+                  {formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}
                 </span>
               </div>
             ))}

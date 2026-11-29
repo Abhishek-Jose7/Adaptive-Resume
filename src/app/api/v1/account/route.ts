@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getAuthUserId } from "@/lib/auth/clerk";
+import { getAuthUserId, invalidateAuthUserCache } from "@/lib/auth/clerk";
 import { db } from "@/lib/db/client";
 import {
   users,
@@ -58,6 +58,8 @@ export async function DELETE(req: NextRequest) {
       await tx.delete(auditEvents).where(eq(auditEvents.userId, userId));
       await tx.delete(users).where(eq(users.id, userId));
     });
+
+    invalidateAuthUserCache(userId);
 
     return successResponse({ deleted: true, message: "Account and all associated data permanently erased." });
   } catch (err: any) {

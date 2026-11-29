@@ -94,9 +94,35 @@ export default function JobDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-20 text-[13px] text-graphite">
-        <RefreshCw className="h-4 w-4 animate-spin text-stamp" />
-        Reading the posting
+      <div className="space-y-5" role="status" aria-label="Loading target job">
+        <div className="border-b border-rule pb-5 space-y-3">
+          <div className="ar-skeleton h-3.5 w-24" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-2">
+              <div className="ar-skeleton h-7 w-72 max-w-full" />
+              <div className="ar-skeleton h-4 w-48" />
+            </div>
+            <div className="flex gap-2">
+              <div className="ar-skeleton h-9 w-32" />
+              <div className="ar-skeleton h-9 w-36" />
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((s) => (
+            <div key={s} className="panel px-4 py-3 space-y-2">
+              <div className="ar-skeleton h-3 w-16" />
+              <div className="ar-skeleton h-4 w-24" />
+            </div>
+          ))}
+        </div>
+        <div className="panel p-5 space-y-3">
+          <div className="ar-skeleton h-5 w-44" />
+          <div className="ar-skeleton h-4 w-full" />
+          <div className="ar-skeleton h-4 w-11/12" />
+          <div className="ar-skeleton h-4 w-4/5" />
+          <div className="ar-skeleton h-32 w-full" />
+        </div>
       </div>
     );
   }
@@ -192,8 +218,12 @@ export default function JobDetailPage() {
               disabled={creatingResume}
               className="btn btn-primary btn-sm"
             >
-              <FileText className="h-4 w-4" strokeWidth={1.8} />
-              {creatingResume ? "Creating..." : "Tailor a resume"}
+              {creatingResume ? (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileText className="h-4 w-4" strokeWidth={1.8} />
+              )}
+              {creatingResume ? "Creating…" : "Tailor a resume"}
             </button>
           </div>
         </div>

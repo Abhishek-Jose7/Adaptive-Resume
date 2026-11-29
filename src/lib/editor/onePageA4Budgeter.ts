@@ -2,6 +2,9 @@ import { ResumeDoc, ResumeProject, ResumeExperience, ResumeCertification } from 
 import { sortResumeDocChronologically } from "@/lib/utils/resumeOrderUtils";
 import {
   confidenceRankToBonus,
+  consolidateAwardsForDisplay,
+  evaluateCanonicalJdMatches,
+  extractCanonicalJdKeywords,
   normalizeDistinctAwardIssuer,
   selectExperienceBulletsForRole,
 } from "@/lib/tailoring/projectAngleSelector";
@@ -30,14 +33,45 @@ export function formatResumeDate(raw?: string | null): string {
   return trimmed;
 }
 
-function scoreTextRelevance(text: string, jdKeywords: string[]): number {
-  if (jdKeywords.length === 0) return 0;
-  const lower = text.toLowerCase();
-  let hits = 0;
-  for (const kw of jdKeywords) {
-    if (kw && lower.includes(kw.toLowerCase())) hits += 1;
+/**
+ * Formats start/end date ranges cleanly across Experience and Education sections:
+ * - Converts ISO dates (`2026-07-01` -> `Jul 2026`)
+ * - Omits leading hyphens when `startDate` is absent
+ * - Marks future Education end dates without a start date as `Expected <Date>`
+ */
+export function formatResumeDateRange(
+  startDate?: string | null,
+  endDate?: string | null,
+  options?: { isCurrent?: boolean; isEducation?: boolean }
+): string {
+  const start = formatResumeDate(startDate);
+  const rawEnd = (endDate || "").trim();
+  const isCurrent = Boolean(options?.isCurrent) || /^present$/i.test(rawEnd);
+  const end = isCurrent ? "Present" : formatResumeDate(rawEnd);
+
+  if (start && end) {
+    return `${start} – ${end}`;
   }
-  return hits;
+  if (start && !end) {
+    return options?.isCurrent ? `${start} – Present` : start;
+  }
+  if (!start && end) {
+    if (options?.isEducation && !isCurrent && !/^expected\b/i.test(end)) {
+      const endYearMatch = end.match(/\b(20\d{2})\b/);
+      const currentYear = new Date().getFullYear();
+      if (endYearMatch && parseInt(endYearMatch[1], 10) >= currentYear) {
+        return `Expected ${end}`;
+      }
+    }
+    return end;
+  }
+  return options?.isCurrent ? "Present" : "";
+}
+
+function cleanBulletWhitespace<T extends { text: string }>(bullets: T[]): T[] {
+  return bullets
+    .map((b) => ({ ...b, text: (b.text || "").replace(/\s+/g, " ").trim() }))
+    .filter((b) => b.text.length > 0);
 }
 
 function wrappedLineUnits(text: string, charsPerLine = 92, perLine = 46): number {
@@ -137,7 +171,7 @@ export function budgetResumeForOnePageA4(
         },
       });
 
-  const jdKeywords = (options?.jdKeywords || []).filter((k) => k.length > 1);
+  const jdKeywords = extractCanonicalJdKeywords(options?.jdKeywords || []);
 
   // Drop redundant summary only when it literally duplicates the headline
   const headline = (ordered.profile?.headline || "").trim();
@@ -147,26 +181,37 @@ export function budgetResumeForOnePageA4(
       ? ""
       : summary;
 
-  let experience: ResumeExperience[] = (ordered.experience || []).slice(0, 3).map((e, idx) => ({
-    ...e,
-    bullets: selectExperienceBulletsForRole({
-      bullets: e.bullets || [],
+  const coveredExpTexts: string[] = [];
+  let experience: ResumeExperience[] = (ordered.experience || []).slice(0, 3).map((e, idx) => {
+    const picked = selectExperienceBulletsForRole({
+      bullets: cleanBulletWhitespace(e.bullets || []),
       jdKeywords,
       maxBullets: isDenseTemplate ? (idx <= 1 ? 4 : 3) : idx <= 1 ? 3 : 2,
-    }),
-  }));
+      avoidCoveredTexts: idx > 0 ? [...coveredExpTexts] : undefined,
+    });
+    coveredExpTexts.push(...picked.map((b) => b.text));
+    return {
+      ...e,
+      bullets: picked,
+    };
+  });
 
-  // Rank projects by JD keyword overlap + moderated confidence rank unless user reordered manually
+  // Rank projects by canonical JD relevance + quantified depth + user confidence rank unless manually reordered
   const rawProjects = (ordered.projects || []).map((p, idx) => {
-    const blob = [p.name, p.role || "", p.description || "", ...(p.bullets || []).map((b) => b.text)].join(" ");
-    const relHits = scoreTextRelevance(blob, jdKeywords);
-    const relevanceScore = relHits * 14;
+    const cleanedProjectBullets = cleanBulletWhitespace(p.bullets || []);
+    const blob = [p.name, p.role || "", p.description || "", ...cleanedProjectBullets.map((b) => b.text)].join(" ");
+    const jdEval = evaluateCanonicalJdMatches(blob, jdKeywords);
+    const hasMetric = cleanedProjectBullets.some((b) => /\d/.test(b.text));
+    const relevanceScore = jdEval.weightedScore + (hasMetric && jdEval.matchedCanonicals.length > 0 ? 6 : 0);
     const rawConf = confidenceRankToBonus(p.confidenceRank);
-    const confidenceBonus = jdKeywords.length > 0 && relHits === 0 ? Math.floor(rawConf * 0.2) : rawConf;
+    const confidenceBonus =
+      jdKeywords.length > 0 && jdEval.matchedCanonicals.length === 0
+        ? Math.floor(rawConf * 0.2)
+        : rawConf;
     return {
       proj: {
         ...p,
-        bullets: [...(p.bullets || [])],
+        bullets: cleanedProjectBullets,
       },
       score: relevanceScore + confidenceBonus,
       hasConfidenceRank: typeof p.confidenceRank === "number",
@@ -178,10 +223,12 @@ export function budgetResumeForOnePageA4(
   }
   let projects: ResumeProject[] = rawProjects.slice(0, 3).map((r) => r.proj);
 
-  const awards: ResumeCertification[] = (ordered.awards || []).map((a) => ({
-    ...a,
-    issuer: normalizeDistinctAwardIssuer(a.name, a.issuer),
-  }));
+  const awards: ResumeCertification[] = consolidateAwardsForDisplay(
+    (ordered.awards || []).map((a) => ({
+      ...a,
+      issuer: normalizeDistinctAwardIssuer(a.name, a.issuer),
+    }))
+  );
   const certifications: ResumeCertification[] = [...(ordered.certifications || [])];
 
   const defaultSectionOrder = ["profile", "skills", "experience", "projects", "education", "certifications"];

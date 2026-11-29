@@ -19,13 +19,15 @@ import { SettingsService } from "./settingsService";
 import { BulletRetriever } from "../tailoring/bulletRetriever";
 import {
   adaptSummaryForRole,
+  extractCanonicalJdKeywords,
+  extractOrderedSkillsFromVault,
   extractProfileSummaryFromEntries,
   normalizeDistinctAwardIssuer,
-  orderSkillsForRole,
   selectExperienceBulletsForRole,
   selectProjectAnglePoints,
   sortProjectsByConfidenceAndRelevance,
 } from "../tailoring/projectAngleSelector";
+import { sanitizeRoleTitle } from "../scoring/roleFitInsight";
 import { compareReverseChronological, sortResumeDocChronologically } from "../utils/resumeOrderUtils";
 import { budgetResumeForOnePageA4 } from "../editor/onePageA4Budgeter";
 import { JDAnalysis } from "@/types/job";
@@ -37,7 +39,16 @@ export class ResumeService {
    */
   static async listResumes(userId: string) {
     return await db
-      .select()
+      .select({
+        id: resumeDocuments.id,
+        userId: resumeDocuments.userId,
+        title: resumeDocuments.title,
+        baseResumeId: resumeDocuments.baseResumeId,
+        jobId: resumeDocuments.jobId,
+        rowVersion: resumeDocuments.rowVersion,
+        createdAt: resumeDocuments.createdAt,
+        updatedAt: resumeDocuments.updatedAt,
+      })
       .from(resumeDocuments)
       .where(eq(resumeDocuments.userId, userId))
       .orderBy(desc(resumeDocuments.updatedAt));
@@ -47,23 +58,23 @@ export class ResumeService {
    * Retrieves a resume document along with its latest working version
    */
   static async getResume(userId: string, resumeId: string) {
-    const docs = await db
-      .select()
-      .from(resumeDocuments)
-      .where(and(eq(resumeDocuments.userId, userId), eq(resumeDocuments.id, resumeId)))
-      .limit(1);
+    const [docs, versions] = await Promise.all([
+      db
+        .select()
+        .from(resumeDocuments)
+        .where(and(eq(resumeDocuments.userId, userId), eq(resumeDocuments.id, resumeId)))
+        .limit(1),
+      db
+        .select()
+        .from(resumeVersions)
+        .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.resumeDocumentId, resumeId)))
+        .orderBy(desc(resumeVersions.versionNumber))
+        .limit(1),
+    ]);
 
     if (docs.length === 0) return null;
 
     const doc = docs[0];
-
-    const versions = await db
-      .select()
-      .from(resumeVersions)
-      .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.resumeDocumentId, resumeId)))
-      .orderBy(desc(resumeVersions.versionNumber))
-      .limit(1);
-
     const latestVersion = versions.length > 0 ? versions[0] : null;
 
     return {
@@ -77,7 +88,7 @@ export class ResumeService {
    * whenever createResume is called without an explicit initialDoc (e.g. from /jobs/[id]).
    */
   static async assembleInitialDocFromVault(userId: string, jobId?: string | null): Promise<Partial<ResumeDoc>> {
-    const [[user], jdRows, aiRunRows, entriesRaw, bulletsRaw] = await Promise.all([
+    const [[user], jdRows, jobRows, aiRunRows, entriesRaw, bulletsRaw] = await Promise.all([
       db
         .select({
           displayName: users.displayName,
@@ -98,6 +109,14 @@ export class ResumeService {
           .select()
           .from(jdAnalyses)
           .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
+          .orderBy(desc(jdAnalyses.createdAt))
+          .limit(1)
+        : Promise.resolve([]),
+      jobId
+        ? db
+          .select({ title: jobs.title, rawText: jobs.rawText })
+          .from(jobs)
+          .where(and(eq(jobs.userId, userId), eq(jobs.id, jobId)))
           .limit(1)
         : Promise.resolve([]),
       jobId
@@ -143,12 +162,16 @@ export class ResumeService {
 
     const jdAnalysis = jdRows[0]?.analysisJson as unknown as JDAnalysis | undefined;
     const jdKeywords = jdAnalysis
-      ? [
-        ...(jdAnalysis.keywords || []).flatMap((k) => [k.canonical, ...(k.synonyms || [])]),
-        ...(jdAnalysis.role?.domain || []),
-      ].filter(Boolean)
+      ? extractCanonicalJdKeywords([
+          ...(jdAnalysis.keywords || []).map((k) => k.canonical),
+          ...(jdAnalysis.role?.domain || []),
+        ])
       : [];
-    const jdTitle = jdAnalysis?.role?.title || undefined;
+    const sanitizedJdTitle = sanitizeRoleTitle(
+      jdAnalysis?.role?.title || jobRows[0]?.title,
+      jobRows[0]?.rawText
+    );
+    const jdTitle = sanitizedJdTitle !== "Target Role" ? sanitizedJdTitle : undefined;
     const relevanceMap = new Map<string, number>();
 
     if (jdAnalysis) {
@@ -173,7 +196,11 @@ export class ResumeService {
       jdTitle,
     });
 
-    const selectBulletsForEntry = (entry: BankEntry, maxBullets: number) => {
+    const selectBulletsForEntry = (
+      entry: BankEntry,
+      maxBullets: number,
+      avoidCoveredTexts?: string[]
+    ) => {
       const eligible = (entry.bullets || []).filter((b) => b.usagePolicy !== "never_use");
       if (entry.entryType === "experience") {
         return selectExperienceBulletsForRole({
@@ -181,6 +208,7 @@ export class ResumeService {
           jdKeywords,
           jdTitle,
           maxBullets,
+          avoidCoveredTexts,
         });
       }
       if (!jdAnalysis || eligible.length <= maxBullets) {
@@ -193,30 +221,40 @@ export class ResumeService {
       return topByRole.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     };
 
+    const coveredExpTexts: string[] = [];
     const experience = fullEntries
       .filter((e) => e.entryType === "experience")
       .sort(compareReverseChronological)
       .slice(0, 3)
-      .map((e, idx) => ({
-        id: e.id,
-        company: e.organization || "",
-        position: e.title,
-        startDate: e.startDate || "",
-        endDate: e.endDate || null,
-        isCurrent: Boolean(e.isCurrent),
-        location: e.location || undefined,
-        bullets: selectBulletsForEntry(e, idx <= 1 ? 4 : 3).map((b) => {
+      .map((e, idx) => {
+        const chosenBullets = selectBulletsForEntry(
+          e,
+          idx <= 1 ? 4 : 3,
+          idx > 0 ? [...coveredExpTexts] : undefined
+        ).map((b) => {
           const adapted = rewriteByBulletId.get(b.id);
+          const cleanText = (adapted || b.text).replace(/\s+/g, " ").trim();
           return {
             id: b.id,
-            text: adapted || b.text,
+            text: cleanText,
             provenance: adapted ? ("ai-rewrite" as const) : ("bank" as const),
             sourceBulletIds: [b.id],
             sourceFactIds: [],
             validatorStatus: adapted ? ("passed" as const) : ("not_applicable" as const),
           };
-        }),
-      }));
+        });
+        coveredExpTexts.push(...chosenBullets.map((b) => b.text));
+        return {
+          id: e.id,
+          company: e.organization || "",
+          position: e.title,
+          startDate: e.startDate || "",
+          endDate: e.endDate || null,
+          isCurrent: Boolean(e.isCurrent),
+          location: e.location || undefined,
+          bullets: chosenBullets,
+        };
+      });
 
     const sortedProjectEntries = sortProjectsByConfidenceAndRelevance(
       fullEntries
@@ -286,18 +324,7 @@ export class ResumeService {
         endDate: e.endDate || (e.isCurrent ? "Present" : ""),
       }));
 
-    const skills: Array<{ name: string; category?: string }> = [];
-    const seenSkill = new Set<string>();
-    for (const s of fullEntries.filter((e) => e.entryType === "skill_group")) {
-      for (const b of s.bullets || []) {
-        for (const token of b.text.split(/[,•|\n]/).map((t) => t.trim()).filter(Boolean)) {
-          const lower = token.toLowerCase();
-          if (seenSkill.has(lower)) continue;
-          seenSkill.add(lower);
-          skills.push({ name: token, category: s.title });
-        }
-      }
-    }
+    const orderedSkills = extractOrderedSkillsFromVault(fullEntries, jdKeywords);
 
     const certifications = fullEntries
       .filter((e) => e.entryType === "certification")
@@ -331,7 +358,7 @@ export class ResumeService {
       experience,
       projects,
       education,
-      skills: orderSkillsForRole(skills, jdKeywords),
+      skills: orderedSkills,
       certifications,
       awards,
     };
@@ -360,16 +387,25 @@ export class ResumeService {
           .select()
           .from(jdAnalyses)
           .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
+          .orderBy(desc(jdAnalyses.createdAt))
           .limit(1)
         : Promise.resolve([]),
     ]);
     const jdAnalysis = jdRows[0]?.analysisJson as unknown as JDAnalysis | undefined;
     const jdKeywords = jdAnalysis
-      ? [
-        ...(jdAnalysis.keywords || []).flatMap((k) => [k.canonical, ...(k.synonyms || [])]),
-        ...(jdAnalysis.role?.domain || []),
-      ].filter(Boolean)
+      ? extractCanonicalJdKeywords([
+          ...(jdAnalysis.keywords || []).map((k) => k.canonical),
+          ...(jdAnalysis.role?.domain || []),
+        ])
       : [];
+    const cleanResumeTitle =
+      sanitizeRoleTitle(title.replace(/\s+resume$/i, "")) !== "Target Role"
+        ? /\bresume$/i.test(title.trim())
+          ? `${sanitizeRoleTitle(title.replace(/\s+resume$/i, ""))} resume`
+          : title
+        : resolvedDocSeed?.jobId
+          ? "Tailored resume"
+          : title;
     const resolvedTemplateId = resolvedDocSeed?.template?.id || (jobId ? "dense-single-page" : userDefaults.defaultTemplateId) || "classic-ats";
     const resolvedPageSize = resolvedDocSeed?.page?.size || userDefaults.defaultPageSize || "A4";
 
@@ -428,7 +464,7 @@ export class ResumeService {
       await tx.insert(resumeDocuments).values({
         id: docId,
         userId,
-        title,
+        title: cleanResumeTitle,
         jobId: jobId || null,
       });
 

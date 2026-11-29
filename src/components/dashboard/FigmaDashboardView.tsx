@@ -8,24 +8,32 @@ import { shortenProjectDescription } from "@/lib/utils/projectUtils";
 import {
   countIndividualSkills,
   fetchBankEntriesCached,
+  fetchMeCached,
+  fetchResumesCached,
   getCachedResumesList,
   getCachedVaultSnapshot,
+  invalidateJobsCache,
+  invalidateResumesCache,
   invalidateVaultCache,
   setCachedResumesList,
 } from "@/lib/cache/vaultClientCache";
+import { ShimmerBar, InlineSpinner } from "@/components/ui/LoadingSkeletons";
+import { emitRouteNavigationStart } from "@/components/layout/DashboardNavigationEnhancer";
 import { compareReverseChronological } from "@/lib/utils/resumeOrderUtils";
 import {
   analyzeRoleFitAgainstVault,
-  extractRoleTitleFromJd,
-  suggestSkillsToAddFromJd,
+  sanitizeRoleTitle,
+  type RoleFitAssessmentView,
+  type RoleFitEngineKind,
   type RoleSkillSuggestions,
 } from "@/lib/scoring/roleFitInsight";
 import { SuggestedSkillsPanel } from "@/components/skills/SuggestedSkillsPanel";
 import {
   adaptSummaryForRole,
+  extractCanonicalJdKeywords,
+  extractOrderedSkillsFromVault,
   extractProfileSummaryFromEntries,
   normalizeDistinctAwardIssuer,
-  orderSkillsForRole,
   selectExperienceBulletsForRole,
   selectProjectAnglePoints,
   sortProjectsByConfidenceAndRelevance,
@@ -61,16 +69,11 @@ export function FigmaDashboardView() {
   const [jobText, setJobText] = useState("");
   const [analyzed, setAnalyzed] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<{
-    score: number;
-    title: string;
-    details: string;
-    suitabilityVerdict: string;
-    canApplyRecommendation: string;
-    matchedSkills: string[];
-    tagOnlySkills?: string[];
-    missingSkills: string[];
+    activeEngine: RoleFitEngineKind;
+    primaryEngine: RoleFitEngineKind;
+    ai: RoleFitAssessmentView;
+    deterministic: RoleFitAssessmentView;
     suggestedSkills?: RoleSkillSuggestions;
-    source?: string;
   } | null>(null);
   const [analyzingRole, setAnalyzingRole] = useState(false);
   const [analyzeStatus, setAnalyzeStatus] = useState<"idle" | "analyzing" | "accepted">("idle");
@@ -91,9 +94,7 @@ export function FigmaDashboardView() {
       setVaultError(null);
       const [bankRes, resumesRes] = await Promise.allSettled([
         fetchBankEntriesCached({ forceRefresh }),
-        fetch("/api/v1/resumes", { cache: "no-store" }).then((r) =>
-          r.ok ? r.json() : { items: [] },
-        ),
+        fetchResumesCached<ResumeListItem>({ forceRefresh }),
       ]);
 
       if (bankRes.status === "fulfilled" && bankRes.value?.items) {
@@ -102,9 +103,7 @@ export function FigmaDashboardView() {
         setVaultError("Unable to sync Career Vault right now. Your saved data is safe.");
       }
       if (resumesRes.status === "fulfilled") {
-        const list = Array.isArray(resumesRes.value)
-          ? resumesRes.value
-          : resumesRes.value?.items || [];
+        const list = Array.isArray(resumesRes.value) ? resumesRes.value : [];
         setResumes(list);
         setCachedResumesList(list);
       }
@@ -137,6 +136,22 @@ export function FigmaDashboardView() {
     };
   }, [loadDashboardData]);
 
+  const activeRoleFitView = analysisResult
+    ? analysisResult.activeEngine === "ai"
+      ? analysisResult.ai
+      : analysisResult.deterministic
+    : null;
+
+  function formatRoleFitDetails(view: RoleFitAssessmentView | null, hasVaultEntries: boolean): string {
+    if (!view) return "0 skills matched · 0 strong evidence points found";
+    if (!view.available) return view.fallbackReason || "This engine did not return a result for the current job.";
+    if (!hasVaultEntries) return "0 facts in Career Vault · Add your experience first";
+    const totalChecked = view.matchedSkills.length + view.missingSkills.length;
+    return totalChecked > 0
+      ? `${view.matchedSkills.length} of ${totalChecked} role criteria matched · ${view.totalFactsCount} verified facts`
+      : `${view.totalFactsCount} verified facts checked against role`;
+  }
+
   async function handleAnalyze() {
     const trimmed = jobText.trim();
     if (trimmed.length < 10) {
@@ -149,7 +164,7 @@ export function FigmaDashboardView() {
     setAnalyzeStatus("analyzing");
 
     const controller = new AbortController();
-    const abortTimer = setTimeout(() => controller.abort(), 8000);
+    const abortTimer = setTimeout(() => controller.abort(), 14500);
     try {
       const res = await fetch("/api/v1/overview/analyze-role", {
         method: "POST",
@@ -160,25 +175,48 @@ export function FigmaDashboardView() {
 
       if (res.ok) {
         const data = await res.json();
-        const matched = Array.isArray(data?.matchedSkills) ? data.matchedSkills : [];
-        const tagOnly = Array.isArray(data?.tagOnlySkills) ? data.tagOnlySkills : [];
-        const missing = Array.isArray(data?.missingSkills) ? data.missingSkills : [];
-        const totalChecked = matched.length + missing.length;
+        const localFallback = analyzeRoleFitAgainstVault(trimmed, bankEntries);
+        const detView: RoleFitAssessmentView = data?.deterministic || {
+          engine: "deterministic",
+          providerLabel: "Regex & Taxonomy Engine (Deterministic)",
+          modelName: "roleFitInsight-taxonomy-v1.3",
+          extractedTitle: data?.extractedTitle || localFallback.extractedTitle,
+          score: typeof data?.score === "number" ? data.score : localFallback.score,
+          suitabilityVerdict: data?.suitabilityVerdict || localFallback.suitabilityVerdict,
+          summaryInsight: data?.summaryInsight || localFallback.summaryInsight,
+          matchedSkills: Array.isArray(data?.matchedSkills) ? data.matchedSkills : localFallback.matchedSkills,
+          tagOnlySkills: Array.isArray(data?.tagOnlySkills) ? data.tagOnlySkills : localFallback.tagOnlySkills,
+          missingSkills: Array.isArray(data?.missingSkills) ? data.missingSkills : localFallback.missingSkills,
+          relevantEvidenceLabels: localFallback.relevantEvidenceLabels,
+          totalFactsCount: data?.totalFactsCount ?? localFallback.totalFactsCount,
+          available: true,
+        };
+        const aiView: RoleFitAssessmentView = data?.ai || {
+          engine: "ai",
+          providerLabel:
+            data?.source === "ai_grounded" ? data?.providerLabel || "AI Advisor" : "AI Advisor (Unavailable)",
+          modelName: data?.modelName ?? null,
+          extractedTitle: data?.extractedTitle || detView.extractedTitle,
+          score: typeof data?.score === "number" ? data.score : 0,
+          suitabilityVerdict: data?.suitabilityVerdict || "AI Assessment",
+          summaryInsight: data?.summaryInsight || "",
+          matchedSkills: Array.isArray(data?.matchedSkills) ? data.matchedSkills : [],
+          tagOnlySkills: Array.isArray(data?.tagOnlySkills) ? data.tagOnlySkills : detView.tagOnlySkills,
+          missingSkills: Array.isArray(data?.missingSkills) ? data.missingSkills : [],
+          relevantEvidenceLabels: detView.relevantEvidenceLabels,
+          totalFactsCount: detView.totalFactsCount,
+          available: data?.source === "ai_grounded",
+          fallbackReason: data?.source === "ai_grounded" ? null : "AI response was unavailable.",
+        };
+        const defaultEngine: RoleFitEngineKind =
+          data?.primaryEngine === "ai" && aiView.available ? "ai" : "deterministic";
 
         setAnalysisResult({
-          score: typeof data?.score === "number" ? data.score : 0,
-          title: data?.extractedTitle || extractRoleTitleFromJd(trimmed),
-          details:
-            totalChecked > 0
-              ? `${matched.length} of ${totalChecked} role criteria evidenced in bullets · ${data?.totalFactsCount ?? 0} verified facts`
-              : `${data?.totalFactsCount ?? 0} verified facts checked against role`,
-          suitabilityVerdict: data?.suitabilityVerdict || "Role Fit Assessment",
-          canApplyRecommendation: data?.summaryInsight || "",
-          matchedSkills: matched.slice(0, 8),
-          tagOnlySkills: tagOnly.slice(0, 4),
-          missingSkills: missing.slice(0, 6),
-          suggestedSkills: data?.suggestedSkills ?? suggestSkillsToAddFromJd(trimmed, bankEntries),
-          source: data?.source || "ai_grounded",
+          activeEngine: defaultEngine,
+          primaryEngine: defaultEngine,
+          ai: aiView,
+          deterministic: detView,
+          suggestedSkills: data?.suggestedSkills ?? localFallback.suggestedSkills,
         });
         setAnalyzeStatus("accepted");
         setAnalyzed(true);
@@ -193,19 +231,40 @@ export function FigmaDashboardView() {
 
     const insight = analyzeRoleFitAgainstVault(trimmed, bankEntries);
     setAnalysisResult({
-      score: insight.score,
-      title: insight.extractedTitle,
-      details:
-        bankEntries.length === 0
-          ? "0 facts in Career Vault · Add your experience first"
-          : `${insight.matchedSkills.length} of ${insight.matchedSkills.length + insight.missingSkills.length} role criteria evidenced in bullets · ${insight.totalFactsCount} verified facts`,
-      suitabilityVerdict: insight.suitabilityVerdict,
-      canApplyRecommendation: insight.summaryInsight,
-      matchedSkills: insight.matchedSkills.slice(0, 8),
-      tagOnlySkills: insight.tagOnlySkills.slice(0, 4),
-      missingSkills: insight.missingSkills.slice(0, 6),
+      activeEngine: "deterministic",
+      primaryEngine: "deterministic",
+      ai: {
+        engine: "ai",
+        providerLabel: "AI Advisor (Unavailable)",
+        modelName: null,
+        extractedTitle: insight.extractedTitle,
+        score: 0,
+        suitabilityVerdict: "AI Assessment Unavailable",
+        summaryInsight: "",
+        matchedSkills: [],
+        tagOnlySkills: insight.tagOnlySkills,
+        missingSkills: [],
+        relevantEvidenceLabels: insight.relevantEvidenceLabels,
+        totalFactsCount: insight.totalFactsCount,
+        available: false,
+        fallbackReason: "Could not reach the server AI endpoint (offline or request timed out).",
+      },
+      deterministic: {
+        engine: "deterministic",
+        providerLabel: "Regex & Taxonomy Engine (Deterministic)",
+        modelName: "roleFitInsight-taxonomy-v1.3",
+        extractedTitle: insight.extractedTitle,
+        score: insight.score,
+        suitabilityVerdict: insight.suitabilityVerdict,
+        summaryInsight: insight.summaryInsight,
+        matchedSkills: insight.matchedSkills,
+        tagOnlySkills: insight.tagOnlySkills,
+        missingSkills: insight.missingSkills,
+        relevantEvidenceLabels: insight.relevantEvidenceLabels,
+        totalFactsCount: insight.totalFactsCount,
+        available: true,
+      },
       suggestedSkills: insight.suggestedSkills,
-      source: "deterministic",
     });
     setAnalyzeStatus("accepted");
     setAnalyzed(true);
@@ -229,7 +288,7 @@ export function FigmaDashboardView() {
         // Ignore storage errors
       }
 
-      const roleTitle = analysisResult?.title || extractRoleTitleFromJd(trimmedJd);
+      const roleTitle = sanitizeRoleTitle(activeRoleFitView?.extractedTitle, trimmedJd);
 
       // 1. Create target job
       const jobRes = await fetch("/api/v1/jobs", {
@@ -254,16 +313,12 @@ export function FigmaDashboardView() {
       const analyzeRes = await fetch(`/api/v1/jobs/${job.id}/analyze`, { method: "POST" }).catch(() => null);
       const analyzeData: any = analyzeRes?.ok ? await analyzeRes.json().catch(() => null) : null;
       const localFit = analyzeRoleFitAgainstVault(trimmedJd, bankEntries);
-      const jdKeywords = Array.from(
-        new Set([
-          ...((analyzeData?.analysis?.keywords || []).flatMap((k: any) =>
-            [k?.canonical, ...(k?.synonyms || [])].filter(Boolean)
-          ) as string[]),
-          ...((analyzeData?.analysis?.role?.domain || []) as string[]),
-          ...localFit.matchedSkills,
-          ...localFit.missingSkills,
-        ].filter(Boolean))
-      );
+      const jdKeywords = extractCanonicalJdKeywords([
+        ...((analyzeData?.analysis?.keywords || []).map((k: any) => k?.canonical) as string[]),
+        ...((analyzeData?.analysis?.role?.domain || []) as string[]),
+        ...localFit.matchedSkills,
+        ...localFit.missingSkills,
+      ]);
 
       // 3. Tailor bullets from Career Vault with auto-accept & 22-second safety timeout
       setTailorStage("tailoring_bullets");
@@ -294,10 +349,8 @@ export function FigmaDashboardView() {
         (r) => r?.validatorStatus === "passed"
       ).length;
 
-      // 4. Fetch candidate profile for contact headers
-      const meRes: any = await fetch("/api/v1/me", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : {}))
-        .catch(() => ({}));
+      // 4. Fetch candidate profile for contact headers (using cached profile when fresh)
+      const meRes: any = await fetchMeCached().catch(() => ({}));
 
       // 5. Build tailored resume document (preserving exact validatorStatus, Vault bullet order, reverse-chronological dates, and certifications)
       const bulletResultMap = new Map<string, any>();
@@ -309,7 +362,7 @@ export function FigmaDashboardView() {
         const passed = res && res.validatorStatus === "passed";
         return {
           id: b.id,
-          text: passed ? res.rewrittenText : b.text,
+          text: (passed ? res.rewrittenText : b.text).replace(/\s+/g, " ").trim(),
           provenance: passed ? ("ai-rewrite" as const) : ("bank" as const),
           sourceBulletIds: [b.id],
           sourceFactIds: [],
@@ -317,19 +370,25 @@ export function FigmaDashboardView() {
         };
       };
 
+      const coveredExpTexts: string[] = [];
       const orderedExperience = bankEntries
         .filter((e) => e.entryType === "experience")
         .sort(compareReverseChronological)
         .slice(0, 3)
-        .map((e, idx) => ({
-          ...e,
-          rankedBullets: selectExperienceBulletsForRole({
+        .map((e, idx) => {
+          const rankedBullets = selectExperienceBulletsForRole({
             bullets: (e.bullets || []).map(mapBullet),
             jdKeywords,
             jdTitle: roleTitle,
             maxBullets: idx <= 1 ? 4 : 3,
-          }),
-        }));
+            avoidCoveredTexts: idx > 0 ? [...coveredExpTexts] : undefined,
+          });
+          coveredExpTexts.push(...rankedBullets.map((b) => b.text));
+          return {
+            ...e,
+            rankedBullets,
+          };
+        });
       const orderedProjects = sortProjectsByConfidenceAndRelevance(
         bankEntries.filter((e) => e.entryType === "project").map((e) => ({ ...e, bullets: e.bullets || [] })),
         jdKeywords,
@@ -533,30 +592,19 @@ export function FigmaDashboardView() {
           startDate: e.startDate || "",
           endDate: e.endDate || undefined,
         })),
-        skills: orderSkillsForRole(
-          bankEntries
-            .filter((e) => e.entryType === "skill_group" || e.entryType === "skill")
-            .flatMap((e) =>
-              (e.bullets || []).flatMap((b) =>
-                b.text
-                  .split(/[,•|\n;]+/)
-                  .map((tok) => tok.trim())
-                  .filter(Boolean)
-                  .map((name) => ({ name, category: e.title })),
-              ),
-            ),
-          jdKeywords
-        ),
+        skills: extractOrderedSkillsFromVault(bankEntries, jdKeywords),
         certifications,
         awards,
       };
+
+      const resolvedResumeTitle = sanitizeRoleTitle(job.title, trimmedJd);
 
       // 6. Create the resume and navigate directly to the live draft editor
       const createRes = await fetch("/api/v1/resumes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: `${job.title || roleTitle} resume`,
+          title: `${resolvedResumeTitle !== "Target Role" ? resolvedResumeTitle : roleTitle} resume`,
           jobId: job.id,
           initialDoc: resumeDoc,
         }),
@@ -570,13 +618,17 @@ export function FigmaDashboardView() {
       }
 
       invalidateVaultCache();
+      invalidateResumesCache();
+      invalidateJobsCache();
       setTailorStage("accepted_done");
       setTailorAcceptedSummary(
         passedRewritesCount > 0
           ? `Accepted · ${passedRewritesCount} role-adapted bullets applied — Opening editor…`
           : "Accepted · Tailored draft built from your Career Vault — Opening editor…"
       );
-      router.push(`/resumes/${createdPayload.id}/edit`);
+      const targetUrl = `/resumes/${createdPayload.id}/edit`;
+      emitRouteNavigationStart(targetUrl);
+      router.push(targetUrl);
     } catch (err: any) {
       console.error("Resume creation error:", err);
       setTailorStage("idle");
@@ -729,7 +781,10 @@ export function FigmaDashboardView() {
                     onClick={handleAnalyze}
                   >
                     {analyzingRole ? (
-                      <>Analysing fit… <FigmaIcon name="spark" size={16} /></>
+                      <>
+                        <InlineSpinner />
+                        Analysing fit…
+                      </>
                     ) : (
                       <>Analyse role <FigmaIcon name="spark" size={16} /></>
                     )}
@@ -741,13 +796,25 @@ export function FigmaDashboardView() {
                     onClick={handleCreateTailoredResume}
                   >
                     {tailorStage === "saving_job" ? (
-                      <>1/4 Saving role… <FigmaIcon name="spark" size={16} /></>
+                      <>
+                        <InlineSpinner />
+                        1/4 Saving role…
+                      </>
                     ) : tailorStage === "analyzing_jd" ? (
-                      <>2/4 Analysing JD… <FigmaIcon name="spark" size={16} /></>
+                      <>
+                        <InlineSpinner />
+                        2/4 Analysing JD…
+                      </>
                     ) : tailorStage === "tailoring_bullets" ? (
-                      <>3/4 Adapting bullets… <FigmaIcon name="spark" size={16} /></>
+                      <>
+                        <InlineSpinner />
+                        3/4 Adapting bullets…
+                      </>
                     ) : tailorStage === "accepted_creating" ? (
-                      <>4/4 Accepted · Building… <FigmaIcon name="spark" size={16} /></>
+                      <>
+                        <InlineSpinner />
+                        4/4 Building draft…
+                      </>
                     ) : tailorStage === "accepted_done" ? (
                       <>✓ Draft Accepted <FigmaIcon name="arrow" size={16} /></>
                     ) : (
@@ -759,6 +826,58 @@ export function FigmaDashboardView() {
             </>
           ) : (
             <div className="analysis-result">
+              {/* Engine Toggle & Explicit Provenance Strip */}
+              {analysisResult && (
+                <div className="rolefit-toggle-header" data-testid="rolefit-engine-header">
+                  <div className="rolefit-toggle-group" role="tablist" aria-label="Role-fit analysis engine">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={analysisResult.activeEngine === "ai"}
+                      className={`rolefit-toggle-btn ${analysisResult.activeEngine === "ai" ? "active" : ""}`}
+                      onClick={() =>
+                        setAnalysisResult((prev) => (prev ? { ...prev, activeEngine: "ai" } : prev))
+                      }
+                    >
+                      <span>AI Advisor</span>
+                      <span className="rolefit-toggle-score">
+                        {analysisResult.ai.available ? `${analysisResult.ai.score}%` : "N/A"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={analysisResult.activeEngine === "deterministic"}
+                      className={`rolefit-toggle-btn ${
+                        analysisResult.activeEngine === "deterministic" ? "active" : ""
+                      }`}
+                      onClick={() =>
+                        setAnalysisResult((prev) =>
+                          prev ? { ...prev, activeEngine: "deterministic" } : prev
+                        )
+                      }
+                    >
+                      <span>Regex / Taxonomy</span>
+                      <span className="rolefit-toggle-score">
+                        {analysisResult.deterministic.score}%
+                      </span>
+                    </button>
+                  </div>
+                  <div className="rolefit-attribution-row">
+                    <span className="rolefit-attribution-badge" data-testid="rolefit-provider-label">
+                      Output by: <strong>{activeRoleFitView?.providerLabel}</strong>
+                    </span>
+                    <span className="rolefit-comparison-hint">
+                      {analysisResult.activeEngine === "ai"
+                        ? `Regex / Taxonomy engine scored ${analysisResult.deterministic.score}%`
+                        : analysisResult.ai.available
+                          ? `${analysisResult.ai.providerLabel} scored ${analysisResult.ai.score}%`
+                          : "AI output unavailable for this run"}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {tailorError && (
                 <div className="mb-3 rounded border border-red-700/25 bg-red-50/70 px-3 py-2 text-[12.5px] font-medium text-red-900">
                   {tailorError}
@@ -769,120 +888,158 @@ export function FigmaDashboardView() {
                   ✓ {tailorAcceptedSummary}
                 </div>
               )}
-              <div className="analysis-top-row">
-                <div className="result-score">
-                  <span>{analysisResult?.score ?? 0}%</span>
-                  <small>MATCH</small>
-                </div>
-                <div className="analysis-role-meta">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="match-level-badge">
-                      {((analysisResult?.score || 0) >= 75)
-                        ? "STRONG MATCH"
-                        : ((analysisResult?.score || 0) >= 50)
-                          ? "SOLID MATCH"
-                          : "STRETCH MATCH"}
+
+              {activeRoleFitView && !activeRoleFitView.available ? (
+                <div className="suitability-box" data-testid="rolefit-unavailable-notice">
+                  <div className="suitability-verdict">
+                    <span className="suitability-pill">
+                      {activeRoleFitView.providerLabel}
                     </span>
-                    {analyzeStatus === "accepted" && (
-                      <span className="status-accepted-pill">
-                        ✓ Fit Accepted {analysisResult?.source === "ai_grounded" ? "· AI Grounded" : "· Vault Verified"}
-                      </span>
-                    )}
                   </div>
-                  <h3>{analysisResult?.title || "Target Engineering Role"}</h3>
-                  <p>{analysisResult?.details || "0 skills matched · 0 strong evidence points found"}</p>
+                  <p className="suitability-note">
+                    {activeRoleFitView.fallbackReason ||
+                      "AI assessment was unavailable for this request."}
+                  </p>
+                  <div>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 rounded bg-[#10241c] px-3 py-1.5 text-[12px] font-bold text-[#f7f4ec]"
+                      onClick={() =>
+                        setAnalysisResult((prev) =>
+                          prev ? { ...prev, activeEngine: "deterministic" } : prev
+                        )
+                      }
+                    >
+                      View Regex / Taxonomy Result ({analysisResult?.deterministic.score}%)
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-              {/* Role Suitability Verdict & Advice */}
-              <div className="suitability-box">
-                <div className="suitability-verdict">
-                  <span className="suitability-pill">
-                    {analysisResult?.suitabilityVerdict}
-                  </span>
-                </div>
-                <p className="suitability-note">
-                  {analysisResult?.canApplyRecommendation}
-                </p>
-
-                {/* Requirements Breakdown */}
-                <div className="requirements-breakdown">
-                  {analysisResult?.matchedSkills && analysisResult.matchedSkills.length > 0 && (
-                    <div className="req-group">
-                      <span className="req-group-title">
-                        <i className="dot-green" /> Verified Skills ({analysisResult.matchedSkills.length})
-                      </span>
-                      <div className="req-pills">
-                        {analysisResult.matchedSkills.map((sk) => (
-                          <span key={sk} className="pill-matched">
-                            ✓ {sk}
-                          </span>
-                        ))}
-                      </div>
+              ) : (
+                <>
+                  <div className="analysis-top-row">
+                    <div className="result-score">
+                      <span>{activeRoleFitView?.score ?? 0}%</span>
+                      <small>MATCH</small>
                     </div>
-                  )}
-
-                  {analysisResult?.tagOnlySkills && analysisResult.tagOnlySkills.length > 0 && (
-                    <div className="req-group">
-                      <span className="req-group-title">
-                        <i className="dot-neutral" /> Listed in Skills Only — Needs Bullet Proof ({analysisResult.tagOnlySkills.length})
-                      </span>
-                      <div className="req-pills">
-                        {analysisResult.tagOnlySkills.map((sk) => (
-                          <span key={sk} className="pill-unrecorded">
-                            ◐ {sk}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {(() => {
-                    const tagSet = new Set(analysisResult?.tagOnlySkills || []);
-                    const strictlyMissing = (analysisResult?.missingSkills || []).filter(
-                      (sk) => !tagSet.has(sk)
-                    );
-                    if (strictlyMissing.length === 0) return null;
-                    return (
-                      <div className="req-group">
-                        <span className="req-group-title">
-                          <i className="dot-neutral" /> Unrecorded Role Requirements ({strictlyMissing.length})
+                    <div className="analysis-role-meta">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className="match-level-badge">
+                          {(activeRoleFitView?.score || 0) >= 75
+                            ? "STRONG MATCH"
+                            : (activeRoleFitView?.score || 0) >= 50
+                              ? "SOLID MATCH"
+                              : "STRETCH MATCH"}
                         </span>
-                        <div className="req-pills">
-                          {strictlyMissing.map((sk) => (
-                            <span key={sk} className="pill-unrecorded">
-                              ○ {sk}
-                            </span>
-                          ))}
-                        </div>
+                        {analyzeStatus === "accepted" && (
+                          <span className="status-accepted-pill">
+                            {activeRoleFitView?.engine === "ai"
+                              ? `✓ ${activeRoleFitView.providerLabel}`
+                              : "✓ Regex & Taxonomy Engine"}
+                          </span>
+                        )}
                       </div>
-                    );
-                  })()}
-                </div>
+                      <h3>{activeRoleFitView?.extractedTitle || "Target Engineering Role"}</h3>
+                      <p>{formatRoleFitDetails(activeRoleFitView, bankEntries.length > 0)}</p>
+                    </div>
+                  </div>
 
-                <SuggestedSkillsPanel
-                  suggestions={analysisResult?.suggestedSkills}
-                  bankEntries={bankEntries}
-                  onVaultUpdated={(updatedEntries) => {
-                    setBankEntries(updatedEntries);
-                    const refreshedInsight = analyzeRoleFitAgainstVault(jobText.trim(), updatedEntries);
-                    setAnalysisResult((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            score: refreshedInsight.score,
-                            details: `${refreshedInsight.matchedSkills.length} of ${
-                              refreshedInsight.matchedSkills.length + refreshedInsight.missingSkills.length
-                            } role criteria evidenced in bullets · ${refreshedInsight.totalFactsCount} verified facts`,
-                            matchedSkills: refreshedInsight.matchedSkills.slice(0, 8),
-                            tagOnlySkills: refreshedInsight.tagOnlySkills.slice(0, 4),
-                            missingSkills: refreshedInsight.missingSkills.slice(0, 6),
-                          }
-                        : prev
-                    );
-                  }}
-                />
-              </div>
+                  {/* Role Suitability Verdict & Advice */}
+                  <div className="suitability-box">
+                    <div className="suitability-verdict">
+                      <span className="suitability-pill">
+                        {activeRoleFitView?.suitabilityVerdict}
+                      </span>
+                    </div>
+                    <p className="suitability-note">
+                      {activeRoleFitView?.summaryInsight}
+                    </p>
+
+                    {/* Requirements Breakdown */}
+                    <div className="requirements-breakdown">
+                      {activeRoleFitView?.matchedSkills && activeRoleFitView.matchedSkills.length > 0 && (
+                        <div className="req-group">
+                          <span className="req-group-title">
+                            <i className="dot-green" /> Verified Skills ({activeRoleFitView.matchedSkills.slice(0, 8).length})
+                          </span>
+                          <div className="req-pills">
+                            {activeRoleFitView.matchedSkills.slice(0, 8).map((sk) => (
+                              <span key={sk} className="pill-matched">
+                                ✓ {sk}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {activeRoleFitView?.tagOnlySkills && activeRoleFitView.tagOnlySkills.length > 0 && (
+                        <div className="req-group">
+                          <span className="req-group-title">
+                            <i className="dot-neutral" /> Listed in Skills Only — Needs Bullet Proof ({activeRoleFitView.tagOnlySkills.slice(0, 4).length})
+                          </span>
+                          <div className="req-pills">
+                            {activeRoleFitView.tagOnlySkills.slice(0, 4).map((sk) => (
+                              <span key={sk} className="pill-unrecorded">
+                                ◐ {sk}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {(() => {
+                        const tagSet = new Set(activeRoleFitView?.tagOnlySkills || []);
+                        const strictlyMissing = (activeRoleFitView?.missingSkills || [])
+                          .filter((sk) => !tagSet.has(sk))
+                          .slice(0, 6);
+                        if (strictlyMissing.length === 0) return null;
+                        return (
+                          <div className="req-group">
+                            <span className="req-group-title">
+                              <i className="dot-neutral" /> Unrecorded Role Requirements ({strictlyMissing.length})
+                            </span>
+                            <div className="req-pills">
+                              {strictlyMissing.map((sk) => (
+                                <span key={sk} className="pill-unrecorded">
+                                  ○ {sk}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <SuggestedSkillsPanel
+                      suggestions={analysisResult?.suggestedSkills}
+                      bankEntries={bankEntries}
+                      onVaultUpdated={(updatedEntries) => {
+                        setBankEntries(updatedEntries);
+                        const refreshedInsight = analyzeRoleFitAgainstVault(jobText.trim(), updatedEntries);
+                        setAnalysisResult((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                deterministic: {
+                                  ...prev.deterministic,
+                                  extractedTitle: refreshedInsight.extractedTitle,
+                                  score: refreshedInsight.score,
+                                  suitabilityVerdict: refreshedInsight.suitabilityVerdict,
+                                  summaryInsight: refreshedInsight.summaryInsight,
+                                  matchedSkills: refreshedInsight.matchedSkills,
+                                  tagOnlySkills: refreshedInsight.tagOnlySkills,
+                                  missingSkills: refreshedInsight.missingSkills,
+                                  relevantEvidenceLabels: refreshedInsight.relevantEvidenceLabels,
+                                  totalFactsCount: refreshedInsight.totalFactsCount,
+                                },
+                                suggestedSkills: refreshedInsight.suggestedSkills,
+                              }
+                            : prev
+                        );
+                      }}
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="analysis-actions-row">
                 <button
@@ -982,8 +1139,17 @@ export function FigmaDashboardView() {
               </div>
             ))
           ) : loading ? (
-            <div className="py-6 text-center border-t border-[rgba(16,36,28,0.1)]">
-              <p className="text-[13px] text-[#536259]">Syncing your verified records…</p>
+            <div className="space-y-3 border-t border-[rgba(16,36,28,0.1)] pt-3" role="status" aria-label="Syncing Career Vault">
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex items-center gap-3 py-1.5">
+                  <ShimmerBar className="h-9 w-9 shrink-0 rounded-md" />
+                  <div className="flex-1 space-y-1.5">
+                    <ShimmerBar className="h-3.5 w-3/5" />
+                    <ShimmerBar className="h-3 w-2/5" />
+                  </div>
+                  <ShimmerBar className="h-5 w-16 shrink-0 rounded-full" />
+                </div>
+              ))}
             </div>
           ) : (
             <div className="py-6 text-center border-t border-[rgba(16,36,28,0.1)]">
@@ -1052,6 +1218,19 @@ export function FigmaDashboardView() {
                 </Link>
               </div>
             ))
+          ) : loading ? (
+            <div className="space-y-3 py-3 border-t border-[rgba(16,36,28,0.17)]" role="status" aria-label="Loading resumes">
+              {[0, 1].map((row) => (
+                <div key={row} className="flex items-center gap-3 py-1.5">
+                  <ShimmerBar className="h-10 w-8 shrink-0 rounded-sm" />
+                  <div className="flex-1 space-y-1.5">
+                    <ShimmerBar className="h-3.5 w-48 max-w-full" />
+                    <ShimmerBar className="h-3 w-28" />
+                  </div>
+                  <ShimmerBar className="h-5 w-16 shrink-0 rounded-full" />
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="py-7 text-center border-t border-[rgba(16,36,28,0.17)]">
               <p className="text-[13.5px] text-[#536259]">

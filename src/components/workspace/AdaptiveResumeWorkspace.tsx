@@ -6,14 +6,21 @@ import Link from "next/link";
 import { AlertCircle, ArrowUpRight, ClipboardPaste, FileText, LoaderCircle, RotateCcw, ShieldCheck, UserRound } from "lucide-react";
 import type { ResumeDoc, ResumeBulletDoc, ResumeSectionDoc, ResumeItemDoc } from "@/types/resume";
 import { compareReverseChronological } from "@/lib/utils/resumeOrderUtils";
-import { fetchBankEntriesCached, invalidateVaultCache } from "@/lib/cache/vaultClientCache";
-import { analyzeRoleFitAgainstVault, suggestSkillsToAddFromJd } from "@/lib/scoring/roleFitInsight";
+import {
+  fetchBankEntriesCached,
+  invalidateJobsCache,
+  invalidateResumesCache,
+  invalidateVaultCache,
+} from "@/lib/cache/vaultClientCache";
+import { emitRouteNavigationStart } from "@/components/layout/DashboardNavigationEnhancer";
+import { analyzeRoleFitAgainstVault, sanitizeRoleTitle, suggestSkillsToAddFromJd } from "@/lib/scoring/roleFitInsight";
 import { SuggestedSkillsPanel } from "@/components/skills/SuggestedSkillsPanel";
 import {
   adaptSummaryForRole,
+  extractCanonicalJdKeywords,
+  extractOrderedSkillsFromVault,
   extractProfileSummaryFromEntries,
   normalizeDistinctAwardIssuer,
-  orderSkillsForRole,
   selectExperienceBulletsForRole,
   selectProjectAnglePoints,
   sortProjectsByConfidenceAndRelevance,
@@ -194,7 +201,7 @@ export function AdaptiveResumeWorkspace() {
       const sourceBulletId = result.sourceBulletIds?.[0] || result.bulletId;
       group.bullets.push({
         id: result.bulletId,
-        text: result.rewrittenText,
+        text: (result.rewrittenText || "").replace(/\s+/g, " ").trim(),
         provenance: result.validatorStatus === "passed" ? "ai-rewrite" : "bank",
         sourceBulletIds: result.sourceBulletIds,
         sourceFactIds: result.sourceFactIds,
@@ -220,10 +227,13 @@ export function AdaptiveResumeWorkspace() {
     const workspaceJdFit = workspaceJdText
       ? analyzeRoleFitAgainstVault(workspaceJdText, bankEntries)
       : { matchedSkills: [], missingSkills: [] };
-    const workspaceJdKeywords = Array.from(
-      new Set([...workspaceJdFit.matchedSkills, ...workspaceJdFit.missingSkills].filter(Boolean))
-    );
-    const workspaceRoleTitle = (job?.title || title || "").trim() || undefined;
+    const workspaceJdKeywords = extractCanonicalJdKeywords([
+      ...workspaceJdFit.matchedSkills,
+      ...workspaceJdFit.missingSkills,
+    ]);
+    const sanitizedWorkspaceTitle = sanitizeRoleTitle(job?.title || title, workspaceJdText);
+    const workspaceRoleTitle =
+      sanitizedWorkspaceTitle !== "Target Role" ? sanitizedWorkspaceTitle : undefined;
 
     const projGroupsRaw = [...groups.values()]
       .filter((g) => sectionType(g.entry.entryType) === "projects")
@@ -280,21 +290,27 @@ export function AdaptiveResumeWorkspace() {
     const certEntries = bankEntries.filter((e) => e.entryType === "certification");
     const awardEntries = bankEntries.filter((e) => e.entryType === "award");
 
-    const topExperience = expGroups.slice(0, 3).map(({ entry, bullets }, idx) => ({
-      id: entry.id,
-      company: entry.organization || "",
-      position: entry.title,
-      startDate: entry.startDate || "",
-      endDate: entry.endDate || null,
-      isCurrent: Boolean(entry.isCurrent),
-      location: entry.location || undefined,
-      bullets: selectExperienceBulletsForRole({
+    const coveredWorkspaceExpTexts: string[] = [];
+    const topExperience = expGroups.slice(0, 3).map(({ entry, bullets }, idx) => {
+      const picked = selectExperienceBulletsForRole({
         bullets: getOrderedGroupBullets(bullets),
         jdKeywords: workspaceJdKeywords,
         jdTitle: workspaceRoleTitle,
         maxBullets: idx <= 1 ? 3 : 2,
-      }),
-    }));
+        avoidCoveredTexts: idx > 0 ? [...coveredWorkspaceExpTexts] : undefined,
+      });
+      coveredWorkspaceExpTexts.push(...picked.map((b) => b.text));
+      return {
+        id: entry.id,
+        company: entry.organization || "",
+        position: entry.title,
+        startDate: entry.startDate || "",
+        endDate: entry.endDate || null,
+        isCurrent: Boolean(entry.isCurrent),
+        location: entry.location || undefined,
+        bullets: picked,
+      };
+    });
 
     const topProjects = projGroups.map(({ entry, confidenceRank, selectedBullets }) => ({
       id: entry.id,
@@ -312,19 +328,6 @@ export function AdaptiveResumeWorkspace() {
       startDate: entry.startDate || "",
       endDate: entry.endDate || (entry.isCurrent ? "Present" : ""),
     }));
-
-    const topSkills: Array<{ name: string; category?: string }> = [];
-    const seenSkill = new Set<string>();
-    for (const sGroup of skillEntries) {
-      for (const b of sGroup.bullets || []) {
-        for (const token of b.text.split(/[,•|\n]/).map((t) => t.trim()).filter(Boolean)) {
-          const key = token.toLowerCase();
-          if (seenSkill.has(key)) continue;
-          seenSkill.add(key);
-          topSkills.push({ name: token, category: sGroup.title });
-        }
-      }
-    }
 
     const topCertifications = certEntries.map((c) => ({
       id: c.id,
@@ -348,7 +351,7 @@ export function AdaptiveResumeWorkspace() {
       jdKeywords: workspaceJdKeywords,
       jdTitle: workspaceRoleTitle,
     });
-    const orderedTopSkills = orderSkillsForRole(topSkills, workspaceJdKeywords);
+    const orderedTopSkills = extractOrderedSkillsFromVault(bankEntries, workspaceJdKeywords);
 
     const sectionGroups = {
       experience: expGroups.map(({ entry, bullets }): ResumeItemDoc => {
@@ -482,16 +485,21 @@ export function AdaptiveResumeWorkspace() {
         }
 
         setStep("Building your tailored draft…");
+        const cleanTitle = sanitizeRoleTitle(savedJob.title, jobText.trim());
         const created = await readJson<{ id: string }>(await fetch("/api/v1/resumes", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: `${savedJob.title || "Target role"} resume`,
+            title: `${cleanTitle !== "Target Role" ? cleanTitle : "Tailored"} resume`,
             jobId: savedJob.id,
           }),
         }));
         invalidateVaultCache();
-        router.push(`/resumes/${created.id}/edit`);
+        invalidateJobsCache();
+        invalidateResumesCache();
+        const targetUrl = `/resumes/${created.id}/edit`;
+        emitRouteNavigationStart(targetUrl);
+        router.push(targetUrl);
         return;
       }
 
@@ -555,7 +563,11 @@ export function AdaptiveResumeWorkspace() {
         }),
       }));
       invalidateVaultCache();
-      router.push(`/resumes/${created.id}/edit`);
+      invalidateJobsCache();
+      invalidateResumesCache();
+      const targetUrl = `/resumes/${created.id}/edit`;
+      emitRouteNavigationStart(targetUrl);
+      router.push(targetUrl);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "We couldn’t save this resume.");
     } finally {
@@ -622,10 +634,11 @@ export function AdaptiveResumeWorkspace() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      className="workspace-secondary-link"
+                      className="workspace-secondary-link inline-flex items-center gap-1.5"
                       disabled={busy || jobText.trim().length < 10}
                       onClick={() => void runTailorPipeline(false)}
                     >
+                      {busy && <LoaderCircle size={14} className="spin" aria-hidden="true" />}
                       Preview bullets first
                     </button>
                     <button className="workspace-primary-button" type="submit" disabled={busy || jobText.trim().length < 10}>

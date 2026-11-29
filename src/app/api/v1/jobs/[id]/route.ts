@@ -22,22 +22,23 @@ export async function GET(
     const user = await getAuthenticatedUser(req);
     const { id } = await params;
 
-    const [job] = await db
-      .select()
-      .from(jobs)
-      .where(and(eq(jobs.userId, user.userId), eq(jobs.id, id)))
-      .limit(1);
+    const [[job], [latestAnalysis]] = await Promise.all([
+      db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.userId, user.userId), eq(jobs.id, id)))
+        .limit(1),
+      db
+        .select()
+        .from(jdAnalyses)
+        .where(and(eq(jdAnalyses.userId, user.userId), eq(jdAnalyses.jobId, id)))
+        .orderBy(desc(jdAnalyses.createdAt))
+        .limit(1),
+    ]);
 
     if (!job) {
       return apiError("NOT_FOUND", "Target job not found", 404);
     }
-
-    const [latestAnalysis] = await db
-      .select()
-      .from(jdAnalyses)
-      .where(and(eq(jdAnalyses.userId, user.userId), eq(jdAnalyses.jobId, id)))
-      .orderBy(desc(jdAnalyses.createdAt))
-      .limit(1);
 
     return apiSuccess({ job, analysis: latestAnalysis || null });
   } catch (error) {

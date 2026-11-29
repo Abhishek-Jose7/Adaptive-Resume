@@ -4,6 +4,7 @@ import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 
 export function MinimalExecutiveTemplate({
   doc,
@@ -90,7 +91,7 @@ export function MinimalExecutiveTemplate({
                     <span className="text-slate-600 font-semibold"> — {exp.company}</span>
                   </div>
                   <span className="text-[11px] font-semibold text-slate-500">
-                    {exp.startDate} – {exp.isCurrent ? "Present" : exp.endDate || "Present"}
+                    {formatResumeDateRange(exp.startDate, exp.endDate, { isCurrent: exp.isCurrent })}
                   </span>
                 </div>
 
@@ -162,7 +163,7 @@ export function MinimalExecutiveTemplate({
                   <span className="text-slate-900 font-bold">{edu.institution}</span>
                 </div>
                 <span className="text-[11px] text-slate-500 font-medium">
-                  {edu.startDate} – {edu.endDate || "Present"}
+                  {formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}
                 </span>
               </div>
             ))}

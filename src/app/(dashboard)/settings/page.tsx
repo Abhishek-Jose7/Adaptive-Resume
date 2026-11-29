@@ -125,9 +125,26 @@ export default function WorkspaceSettingsPage() {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-graphite">
-          <RefreshCw className="h-4 w-4 animate-spin text-stamp" />
-          Loading workspace preferences
+        <div className="space-y-4" role="status" aria-label="Loading workspace settings">
+          <div className="panel p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <div className="ar-skeleton h-5 w-48" />
+              <div className="ar-skeleton h-4 w-16" />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {[0, 1].map((field) => (
+                <div key={field} className="space-y-2">
+                  <div className="ar-skeleton h-3 w-28" />
+                  <div className="ar-skeleton h-10 w-full" />
+                  <div className="ar-skeleton h-3 w-4/5" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="panel p-5 space-y-3">
+            <div className="ar-skeleton h-5 w-44" />
+            <div className="ar-skeleton h-20 w-full" />
+          </div>
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-4">
@@ -252,9 +269,9 @@ export default function WorkspaceSettingsPage() {
           </section>
 
           <div className="flex justify-end">
-            <button type="submit" disabled={saving} className="btn btn-primary">
-              <Save className="h-4 w-4" />
-              {saving ? "Saving settings..." : "Save workspace settings"}
+            <button type="submit" disabled={saving} className="btn btn-primary inline-flex items-center gap-2">
+              {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? "Saving settings…" : "Save workspace settings"}
             </button>
           </div>
         </form>

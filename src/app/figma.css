@@ -2509,6 +2509,69 @@ footer > span {
   gap: 16px;
   border-radius: 4px;
 }
+.rolefit-toggle-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(16, 36, 28, 0.12);
+}
+.rolefit-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 6px;
+  background: rgba(16, 36, 28, 0.08);
+  border: 1px solid rgba(16, 36, 28, 0.12);
+}
+.rolefit-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #1a2f26;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.rolefit-toggle-btn.active {
+  background: var(--ink, #10241c);
+  color: var(--cream, #f7f4ec);
+}
+.rolefit-toggle-score {
+  font-family: "DM Mono", monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(16, 36, 28, 0.1);
+}
+.rolefit-toggle-btn.active .rolefit-toggle-score {
+  background: rgba(247, 244, 236, 0.18);
+  color: var(--cream, #f7f4ec);
+}
+.rolefit-attribution-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.rolefit-attribution-badge {
+  font-family: "DM Mono", monospace;
+  font-size: 11px;
+  color: #10241c;
+}
+.rolefit-comparison-hint {
+  font-size: 11px;
+  color: #3d5247;
+}
 .analysis-top-row {
   display: flex;
   align-items: center;
@@ -3127,6 +3190,113 @@ footer > span {
   .resume-item .score,
   .resume-item .status {
     display: none;
+  }
+}
+
+/* Smooth Shimmer Skeletons, Route Progress & Loading Micro-Animations */
+.ar-nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 90;
+  overflow: hidden;
+  background: rgba(16, 36, 28, 0.08);
+  pointer-events: none;
+}
+
+.ar-nav-progress-bar {
+  height: 100%;
+  width: 42%;
+  background: linear-gradient(90deg, var(--orange) 0%, #315849 55%, var(--orange) 100%);
+  border-radius: 0 999px 999px 0;
+  animation: arNavProgress 0.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.sidebar nav a[data-pending="true"],
+.side-bottom a[data-pending="true"] {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  position: relative;
+}
+
+.sidebar nav a[data-pending="true"]::after,
+.side-bottom a[data-pending="true"]::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  margin-left: auto;
+  border-radius: 50%;
+  border: 2px solid rgba(190, 203, 191, 0.35);
+  border-top-color: var(--mint);
+  animation: arSpin 0.65s linear infinite;
+}
+
+.sidebar nav a[data-pending="true"]:has(small)::after {
+  margin-left: 8px;
+}
+
+.ar-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 36, 28, 0.06) 0%,
+    rgba(16, 36, 28, 0.12) 42%,
+    rgba(169, 132, 82, 0.16) 54%,
+    rgba(16, 36, 28, 0.06) 100%
+  );
+  background-size: 220% 100%;
+  animation: arShimmer 1.35s ease-in-out infinite;
+}
+
+.ar-skeleton-dark {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(190, 203, 191, 0.2) 50%,
+    rgba(255, 255, 255, 0.07) 100%
+  );
+  background-size: 220% 100%;
+  animation: arShimmer 1.35s ease-in-out infinite;
+}
+
+.spin {
+  animation: arSpin 0.8s linear infinite;
+}
+
+@keyframes arShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@keyframes arNavProgress {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(85%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes arSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
 

@@ -10,13 +10,24 @@ import { buildDomainGroupedSkillBadges } from "@/lib/services/portfolioSkillGrou
 import { sortResumeDocChronologically, compareReverseChronological } from "@/lib/utils/resumeOrderUtils";
 import { AutoFitLadder } from "@/lib/editor/autoFitLadder";
 import { countIndividualSkills } from "@/lib/cache/vaultClientCache";
-import { analyzeRoleFitAgainstVault, suggestSkillsToAddFromJd } from "@/lib/scoring/roleFitInsight";
+import {
+  analyzeRoleFitAgainstVault,
+  extractRoleTitleFromJd,
+  sanitizeRoleTitle,
+  suggestSkillsToAddFromJd,
+} from "@/lib/scoring/roleFitInsight";
 import { classifySkillGroupName } from "@/lib/services/portfolioSkillGrouping";
 import { JDAnalysisService } from "@/lib/services/jdAnalysisService";
-import { budgetResumeForOnePageA4, estimateA4DensityUnits } from "@/lib/editor/onePageA4Budgeter";
+import {
+  budgetResumeForOnePageA4,
+  estimateA4DensityUnits,
+  formatResumeDateRange,
+} from "@/lib/editor/onePageA4Budgeter";
 import {
   adaptSummaryForRole,
+  extractCanonicalJdKeywords,
   extractProfileSummaryFromEntries,
+  matchesTermWithBoundary,
   normalizeDistinctAwardIssuer,
   orderSkillsForRole,
   selectExperienceBulletsForRole,
@@ -25,6 +36,8 @@ import {
 } from "@/lib/tailoring/projectAngleSelector";
 import { ResumeDocStore } from "@/lib/editor/resumeDocStore";
 import { buildResumePdfFilename, generateResumePdfBlob } from "@/lib/export/pdfGenerator";
+import { RoleFitComparisonService } from "@/lib/services/roleFitComparisonService";
+import type { LlmProvider } from "@/lib/ai/providerInterface";
 import { ResumeDoc } from "@/types/resume";
 
 describe("Export Parity, Vault Sync, Interview Prep & Portfolio Analytics", () => {
@@ -507,7 +520,8 @@ describe("Export Parity, Vault Sync, Interview Prep & Portfolio Analytics", () =
 
     const fitted = budgetResumeForOnePageA4(oversizedDoc, { jdKeywords: ["LLMs", "RAG", "agents"] });
     expect(fitted.profile.summary).toBe("");
-    expect(fitted.awards?.map((a) => a.name)).toContain("2x Hackathon Winner [PKP Hacks]");
+    expect(fitted.awards?.length).toBe(1);
+    expect(fitted.awards?.[0].name).toBe("2x Hackathon Winner — PKP Hacks, Pixels Sies");
     expect((fitted.projects || []).length).toBeLessThanOrEqual(3);
     expect(fitted.projects?.[0].name).toContain("Nyaaya AI");
     expect(estimateA4DensityUnits(fitted)).toBeLessThanOrEqual(3250);
@@ -515,12 +529,12 @@ describe("Export Parity, Vault Sync, Interview Prep & Portfolio Analytics", () =
 
     const txt = PlainTextSerializer.serialize(fitted);
     expect(txt).toContain("ACHIEVEMENTS & AWARDS");
-    expect(txt).toContain("2x Hackathon Winner [PKP Hacks]");
+    expect(txt).toContain("2x Hackathon Winner — PKP Hacks, Pixels Sies");
 
     const docxBlob = await DocxGenerator.generateDocxBlob(fitted);
     const zip = await JSZip.loadAsync(await docxBlob.arrayBuffer());
     const docXml = await zip.file("word/document.xml")!.async("string");
-    expect(docXml).toContain("2x Hackathon Winner [PKP Hacks]");
+    expect(docXml).toContain("2x Hackathon Winner — PKP Hacks, Pixels Sies");
   });
 
   it("selects distinct role angles from project descriptionContext and honors confidence ranking", () => {
@@ -821,5 +835,388 @@ describe("Export Parity, Vault Sync, Interview Prep & Portfolio Analytics", () =
     expect(softKeywords).toEqual(
       expect.arrayContaining(["Cross-Functional Collaboration", "Communication", "Ownership & Accountability"])
     );
+  });
+
+  it("extracts real role title from qualification-first JDs, keeps #1/#2 projects, avoids project names in summary, deduplicates club bullets, and formats dates cleanly", async () => {
+    const googleStudentResearcherJd = `Minimum qualifications:
+Currently enrolled in a degree program (e.g., Bachelor's, Master's or PhD) in Computer Science, Linguistics, Statistics, or related field.
+Experience in one area of computer science (e.g., Natural Language, Human Computer Interactions, Computer Vision, Machine Learning, Deep Learning, Algorithmic Foundations of Optimization, Software Engineering).
+
+Preferred qualifications:
+Currently enrolled in a full-time degree program and returning to the program after completion of the internship.
+Experience as a researcher (e.g., internships, full-time, or at a lab).
+Experience with one or more general purpose programming languages (e.g., Python, Java, JavaScript, C/C++, etc.).
+
+About the job
+The Student Researcher Program fosters academic collaborations by hiring students onto research projects aligned to company priorities. As a Student Researcher, you will have the opportunity to participate in research projects focused on developing solutions for real-world, large-scale problems.
+When you apply, you will be considered for Student Researcher positions across Google Research. Whether we are optimizing algorithms or pioneering AI systems, we advance scientific progress.`;
+
+    expect(extractRoleTitleFromJd(googleStudentResearcherJd)).toBe("Student Researcher");
+    expect(sanitizeRoleTitle("Minimum qualifications:", googleStudentResearcherJd)).toBe("Student Researcher");
+
+    const jdAnalysis = JDAnalysisService.analyzeDeterministic(googleStudentResearcherJd, "v1.3");
+    expect(jdAnalysis.role.title).toBe("Student Researcher");
+    expect(jdAnalysis.role.seniority).toBe("intern");
+    expect(jdAnalysis.keywords.map((k) => k.canonical)).toEqual(
+      expect.arrayContaining(["NLP", "Algorithms & Optimization", "Computer Vision", "Machine Learning"])
+    );
+
+    // Boundary safety checks: never confuse JavaScript/Java, OpenCV/CV, Python/Py, Next.js/JS
+    expect(matchesTermWithBoundary("Flask | PostgreSQL | JavaScript", "Java")).toBe(false);
+    expect(matchesTermWithBoundary("OpenCV | TensorFlow", "CV")).toBe(false);
+    expect(matchesTermWithBoundary("Python | FastAPI", "Py")).toBe(false);
+    expect(matchesTermWithBoundary("Next.js | JSON-RPC", "JS")).toBe(false);
+
+    const vaultEntries = [
+      {
+        id: "prof",
+        entryType: "profile",
+        title: "Professional Summary",
+        descriptionContext: "Third-year Computer Engineering student.",
+        bullets: [],
+      },
+      {
+        id: "skill_ml",
+        entryType: "skill_group",
+        title: "ML & Computer Vision",
+        bullets: [{ id: "sb1", text: "TensorFlow | Scikit-learn | OpenCV" }],
+      },
+      {
+        id: "skill_ai",
+        entryType: "skill_group",
+        title: "AI & GenAI",
+        bullets: [{ id: "sb2", text: "LLMs | RAG | Embeddings | NLP" }],
+      },
+      {
+        id: "proj_ideos",
+        entryType: "project",
+        title: "ideOS — Cross-IDE Development Continuity Layer",
+        sortOrder: 0,
+        descriptionContext: "Node.js | SQLite | MCP | React/Ink | Cloudflare Workers",
+        bullets: [
+          { id: "p_id_0", text: "Node.js | SQLite | MCP | React/Ink | Cloudflare Workers" },
+          { id: "p_id_1", text: "Automated git hooks and implemented a topological commit-parsing algorithm with 1,200+ npm downloads and ACID SQLite persistence." },
+          { id: "p_id_2", text: "Architected an Anthropic MCP server over stdio JSON-RPC 2.0 across 13+ AI IDEs." },
+        ],
+      },
+      {
+        id: "proj_nyaaya",
+        entryType: "project",
+        title: "Nyaaya AI — Legal Awareness Platform",
+        sortOrder: 1,
+        descriptionContext: "Next.js | Groq | RAG | Embeddings | NLP | Supabase",
+        bullets: [
+          { id: "p_ny_1", text: "Implemented LLM-powered retrieval and NLP workflows with vector embeddings for scenario-based legal guidance." },
+        ],
+      },
+      {
+        id: "proj_hangout",
+        entryType: "project",
+        title: "Hangout — Group Itinerary Planner",
+        sortOrder: 2,
+        descriptionContext: "Next.js | Cloudflare D1 | Groq | Python",
+        bullets: [
+          { id: "p_ha_1", text: "Implemented itinerary optimization and constraint-based planning for group travel within budgets." },
+        ],
+      },
+      {
+        id: "proj_krishi",
+        entryType: "project",
+        title: "KrishiMitra AI — Farmer Decision Support System",
+        sortOrder: 3,
+        descriptionContext: "Flutter | Railway | PostgreSQL | Python | ML",
+        bullets: [
+          { id: "p_kr_1", text: "Built a mobile app and Flask ML pipeline supporting crop forecasting and advisory modules." },
+        ],
+      },
+      {
+        id: "proj_sponzy",
+        entryType: "project",
+        title: "Sponzy — Sponsorship Marketplace",
+        sortOrder: 4,
+        descriptionContext: "Flask | PostgreSQL | JavaScript",
+        bullets: [
+          { id: "p_sp_1", text: "Co-built a sponsorship marketplace with real-time chat and analytics." },
+        ],
+      },
+    ];
+
+    const jdKeywords = extractCanonicalJdKeywords([
+      ...jdAnalysis.keywords.map((k) => k.canonical),
+      "OpenCV",
+      "CV",
+      "Py",
+      "JS",
+    ]);
+
+    const summary = adaptSummaryForRole({
+      rawSummary: "Third-year Computer Engineering student.",
+      headline: "Third-year Computer Engineering student",
+      entries: vaultEntries,
+      jdKeywords,
+      jdTitle: "Minimum qualifications:",
+    });
+
+    expect(summary).not.toContain("Minimum qualifications");
+    expect(summary).not.toContain("OpenCV, CV");
+    expect(summary).not.toContain("ideOS");
+    expect(summary).not.toContain("Nyaaya AI");
+    expect(summary).not.toContain("Hangout");
+    expect(summary).not.toContain("KrishiMitra");
+    expect(summary).not.toContain("Sponzy");
+
+    const summaryForRole = adaptSummaryForRole({
+      rawSummary: "Third-year Computer Engineering student.",
+      headline: "Third-year Computer Engineering student",
+      entries: vaultEntries,
+      jdKeywords,
+      jdTitle: "Student Researcher",
+    });
+    expect(summaryForRole).toContain("Student Researcher");
+    expect(summaryForRole).toContain("project work");
+    expect(summaryForRole).not.toContain("Student Researcher work");
+    expect(summaryForRole).not.toContain("ideOS");
+    expect(summaryForRole).not.toContain("Nyaaya AI");
+    expect(summaryForRole).not.toContain("Hangout");
+    expect(summaryForRole).not.toContain("KrishiMitra");
+    expect(summaryForRole).not.toContain("OpenCV, CV");
+
+    const mixedSummary = adaptSummaryForRole({
+      rawSummary: "Third-year Computer Engineering student.",
+      headline: "Third-year Computer Engineering student",
+      entries: [
+        ...vaultEntries,
+        {
+          id: "exp_1",
+          entryType: "experience",
+          title: "Technical Lead",
+          bullets: [{ text: "Built Next.js, PostgreSQL, and Redis distributed locking services." }],
+        },
+      ],
+      jdKeywords: ["Next.js", "PostgreSQL", "Redis", "LLMs", "RAG", "Embeddings", "MCP"],
+      jdTitle: "Backend & AI Systems Engineering Intern",
+    });
+    expect(mixedSummary).toContain("applying for Backend & AI Systems Engineering Intern roles");
+    expect(mixedSummary).toContain("experience in Next.js, PostgreSQL, and Redis");
+    expect(mixedSummary).toContain("project work integrating LLMs, RAG, Embeddings, and MCP");
+    expect(mixedSummary).not.toContain("aligned for Backend & AI Systems Engineering Intern work");
+
+    const authenticVaultSummary =
+      "Third-year Computer Engineering student who likes building things that actually get used. Worked across full-stack development, AI/ML, GenAI, and backend systems, from building products independently to developing technology for college events and hackathons. Enjoys figuring out problems from scratch, picking up new tools quickly, and turning ideas into working products.";
+    const preservedSummary = adaptSummaryForRole({
+      rawSummary: authenticVaultSummary,
+      headline: "Third-year Computer Engineering student",
+      entries: vaultEntries,
+      jdKeywords,
+      jdTitle: "Student Researcher",
+    });
+    expect(preservedSummary).toBe(authenticVaultSummary);
+
+    const rankedProjects = sortProjectsByConfidenceAndRelevance(
+      vaultEntries.filter((e) => e.entryType === "project"),
+      jdKeywords,
+      "Student Researcher"
+    );
+    const top3Names = rankedProjects.slice(0, 3).map((p) => p.title);
+    expect(top3Names[0]).toContain("ideOS");
+    expect(top3Names).toContain("Nyaaya AI — Legal Awareness Platform");
+    expect(top3Names).not.toContain("Sponzy — Sponsorship Marketplace");
+
+    // Club role bullet prioritization: preserve distinct different-year metrics (1000+ vs 1500+)
+    // while deprioritizing unquantified overlapping site/admin bullets behind technical depth
+    const gdgBullets = selectExperienceBulletsForRole({
+      bullets: [
+        { id: "g1", text: "Serving as a core council member, managing technical initiatives." },
+        { id: "g2", text: "Coordinating registration and event operations for Bit n Build across colleges, supporting 1,500+ participants and 680+ teams." },
+        { id: "g3", text: "Building and maintaining the GDG CRCE council website and Bit n Build hackathon website." },
+        { id: "g4", text: "Optimized backend throughput via Redis locks with <500ms p95 latency." },
+      ],
+      jdKeywords,
+      maxBullets: 3,
+    });
+    expect(gdgBullets[0].text).toContain("<500ms p95 latency");
+    expect(gdgBullets.some((b) => b.text.includes("1,500+"))).toBe(true);
+    expect(gdgBullets.some((b) => b.text.includes("Serving as a core council member"))).toBe(false);
+
+    const gdscBullets = selectExperienceBulletsForRole({
+      bullets: [
+        { id: "d1", text: "Organised Bit n Build, coordinating teams and 1000+ participants across colleges." },
+        { id: "d2", text: "Organised Unplug, a 3-day residential startup launchpad for the club." },
+        { id: "d3", text: "Built event infrastructure using Next.js + Prisma, including the council website, hackathon platform, and startup launchpad portal." },
+        { id: "d4", text: "Maintained the council website and hackathon platform during college events." },
+      ],
+      jdKeywords,
+      maxBullets: 3,
+      avoidCoveredTexts: gdgBullets.map((b) => b.text),
+    });
+    expect(gdscBullets.length).toBe(3);
+    expect(gdscBullets[0].text).toContain("Next.js + Prisma");
+    expect(gdscBullets.some((b) => b.text.includes("1000+ participants"))).toBe(true);
+    expect(gdscBullets.some((b) => b.text.includes("Unplug"))).toBe(true);
+    expect(gdscBullets.some((b) => b.id === "d4")).toBe(false);
+
+    // Date formatting & PlainTextSerializer stack de-duplication
+    expect(formatResumeDateRange("", "2028-05-28", { isEducation: true })).toBe("Expected May 2028");
+    expect(formatResumeDateRange("2024", "2028-05-28", { isEducation: true })).toBe("2024 – May 2028");
+    expect(formatResumeDateRange("2026-07-01", null, { isCurrent: true })).toBe("Jul 2026 – Present");
+
+    const budgeted = budgetResumeForOnePageA4(
+      {
+        schemaVersion: 1,
+        documentId: "res_student_researcher",
+        versionId: "v1",
+        profile: {
+          name: "ABHISHEK JOSE",
+          fullName: "ABHISHEK JOSE",
+          headline: "Third-year Computer Engineering student",
+          summary: summaryForRole,
+          email: "abhishekjose780@gmail.com",
+          links: [],
+        },
+        sections: [],
+        template: { id: "dense-single-page", version: "1.0", theme: {} },
+        page: { size: "A4", targetPages: 1 },
+        metadata: { createdAt: "2026-11-29T00:00:00.000Z" },
+        experience: [
+          {
+            id: "exp_intern",
+            company: "FRCRCE Bandra",
+            position: "Technical Intern",
+            startDate: "2026-07-01",
+            endDate: null,
+            isCurrent: true,
+            bullets: [
+              {
+                id: "e1",
+                text: "Built a serverless platform using Cloudflare Workers and D1.",
+                provenance: "bank",
+                sourceBulletIds: ["e1"],
+                sourceFactIds: [],
+                validatorStatus: "not_applicable",
+              },
+            ],
+          },
+        ],
+        projects: rankedProjects.map((p, idx) => ({
+          id: p.id,
+          name: p.title,
+          description: p.descriptionContext,
+          confidenceRank: p.sortOrder ?? idx,
+          bullets: p.bullets.map((b) => ({
+            id: b.id,
+            text: b.text,
+            provenance: "bank" as const,
+            sourceBulletIds: [b.id],
+            sourceFactIds: [],
+            validatorStatus: "not_applicable" as const,
+          })),
+        })),
+        education: [
+          {
+            id: "edu_1",
+            institution: "Fr. Conceicao Rodrigues College of Engineering",
+            degree: "B.E. in Computer Engineering",
+            startDate: "",
+            endDate: "2028-05-28",
+          },
+        ],
+        skills: [{ name: "Python", category: "Languages" }],
+      },
+      { jdKeywords }
+    );
+
+    expect(budgeted.projects?.slice(0, 3).map((p) => p.name)).toContain("ideOS — Cross-IDE Development Continuity Layer");
+    expect(budgeted.projects?.slice(0, 3).map((p) => p.name)).toContain("Nyaaya AI — Legal Awareness Platform");
+    expect(budgeted.projects?.map((p) => p.name)).not.toContain("Sponzy — Sponsorship Marketplace");
+
+    const plain = PlainTextSerializer.serialize(budgeted);
+    expect(plain).toContain("Technical Intern | FRCRCE Bandra (Jul 2026 – Present)");
+    expect(plain).toContain("B.E. in Computer Engineering - Fr. Conceicao Rodrigues College of Engineering (Expected May 2028)");
+    expect(plain).not.toContain("* Node.js | SQLite | MCP | React/Ink | Cloudflare Workers");
+
+    const docxBlob = await DocxGenerator.generateDocxBlob(budgeted);
+    const docxZip = await JSZip.loadAsync(await docxBlob.arrayBuffer());
+    const docXml = await docxZip.file("word/document.xml")!.async("string");
+    expect(docXml).toContain("Expected May 2028");
+    expect(docXml).toContain("Jul 2026");
+  });
+
+  it("returns both AI and Regex/Taxonomy Role-Fit assessments with explicit provider attribution", async () => {
+    const jd = `Minimum qualifications:
+Experience in Natural Language, Machine Learning, and Python.
+As a Student Researcher, you will work on applied AI research.`;
+
+    const entries = [
+      {
+        id: "proj_1",
+        entryType: "project",
+        title: "Nyaaya AI — Legal Awareness Platform",
+        descriptionContext: "Next.js | RAG | Embeddings | NLP",
+        bullets: [{ text: "Built NLP retrieval workflows and vector embeddings for legal Q&A." }],
+      },
+      {
+        id: "sk_1",
+        entryType: "skill_group",
+        title: "Languages",
+        bullets: [{ text: "Python, TypeScript" }],
+      },
+    ];
+
+    const mockGroqProvider: LlmProvider = {
+      name: "groq",
+      async generateStructured() {
+        return {
+          model: "qwen/qwen3.8-27b",
+          data: {
+            roleTitle: "Minimum qualifications:", // verify RoleFitComparisonService sanitizes broken headings
+            matchScore: 79,
+            verdict: "Strong Research Alignment",
+            summaryInsight:
+              "Your NLP and embedding work in Nyaaya AI directly supports Natural Language research, while Python is only listed in your skills section without bullet-level proof.",
+            matchedStrengths: ["NLP", "Embeddings", "RAG"],
+            unclearOrMissing: ["Machine Learning", "Python (bullet proof)"],
+          } as any,
+          usage: { promptTokens: 200, completionTokens: 100, totalTokens: 300 },
+        };
+      },
+    };
+
+    const dual = await RoleFitComparisonService.analyzeBoth(jd, entries, {
+      providerOverride: mockGroqProvider,
+    });
+
+    expect(dual.primaryEngine).toBe("ai");
+    expect(dual.ai.available).toBe(true);
+    expect(dual.ai.providerLabel).toBe("AI · Groq (qwen/qwen3.8-27b)");
+    expect(dual.ai.modelName).toBe("qwen/qwen3.8-27b");
+    expect(dual.ai.extractedTitle).toBe("Student Researcher");
+    expect(dual.ai.score).toBe(79);
+    expect(dual.ai.summaryInsight).toContain("Nyaaya AI");
+
+    expect(dual.deterministic.available).toBe(true);
+    expect(dual.deterministic.providerLabel).toBe("Regex & Taxonomy Engine (Deterministic)");
+    expect(dual.deterministic.modelName).toBe("roleFitInsight-taxonomy-v1.3");
+    expect(dual.deterministic.extractedTitle).toBe("Student Researcher");
+    expect(dual.deterministic.matchedSkills).toContain("NLP");
+    expect(dual.deterministic.tagOnlySkills).toContain("Python");
+
+    // Verify fallback/local deterministic cascade is NEVER mislabeled as an AI result
+    const fallbackProvider: LlmProvider = {
+      name: "groq",
+      async generateStructured() {
+        return {
+          model: "deterministic-v1",
+          data: {} as any,
+        };
+      },
+    };
+
+    const fallbackDual = await RoleFitComparisonService.analyzeBoth(jd, entries, {
+      providerOverride: fallbackProvider,
+    });
+    expect(fallbackDual.primaryEngine).toBe("deterministic");
+    expect(fallbackDual.ai.available).toBe(false);
+    expect(fallbackDual.ai.fallbackReason).toContain("deterministic fallback");
+    expect(fallbackDual.deterministic.available).toBe(true);
   });
 });

@@ -9,6 +9,8 @@ import {
 } from "docx";
 import { ResumeDoc } from "@/types/resume";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
+import { isPipeTechStackLine } from "@/lib/tailoring/projectAngleSelector";
 import { normalizeResumeForExport } from "./docNormalizer";
 
 export class DocxGenerator {
@@ -147,7 +149,9 @@ export class DocxGenerator {
         if (normalized.experiences.length === 0) return;
         addSectionHeader("Professional Experience");
         for (const exp of normalized.experiences) {
-          const dateRange = `${exp.startDate} - ${exp.isCurrent ? "Present" : exp.endDate || "Present"}`;
+          const dateRange = formatResumeDateRange(exp.startDate, exp.endDate, {
+            isCurrent: exp.isCurrent,
+          });
           paragraphs.push(
             new Paragraph({
               spacing: { before: 120, after: 40 },
@@ -187,7 +191,7 @@ export class DocxGenerator {
                 new TextRun({ text: edu.field ? ` in ${edu.field}` : "", bold: true, size: 20, font: "Calibri" }),
                 new TextRun({ text: `  -  ${edu.institution}`, bold: true, size: 20, font: "Calibri" }),
                 new TextRun({
-                  text: `\t${edu.startDate} - ${edu.endDate || "Present"}`,
+                  text: `\t${formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}`,
                   italics: true,
                   size: 19,
                   font: "Calibri",
@@ -233,6 +237,15 @@ export class DocxGenerator {
         if (normalized.projects.length === 0) return;
         addSectionHeader("Key Projects");
         for (const proj of normalized.projects) {
+          const firstBullet = proj.bullets?.[0]?.text || "";
+          const hasStackBullet = isPipeTechStackLine(firstBullet);
+          const stackLine = hasStackBullet
+            ? firstBullet.replace(/\.$/, "")
+            : proj.description
+              ? shortenProjectDescription(proj.description) || proj.description
+              : "";
+          const displayBullets = hasStackBullet ? proj.bullets.slice(1) : proj.bullets || [];
+
           paragraphs.push(
             new Paragraph({
               spacing: { before: 100, after: 40 },
@@ -247,21 +260,20 @@ export class DocxGenerator {
               ],
             })
           );
-          if (proj.description) {
-            const shortDesc = shortenProjectDescription(proj.description) || proj.description;
+          if (stackLine) {
             paragraphs.push(
               new Paragraph({
                 spacing: { after: 40 },
-                children: [new TextRun({ text: shortDesc, size: 20, font: "Calibri" })],
+                children: [new TextRun({ text: stackLine, size: 20, font: "Calibri" })],
               })
             );
           }
-          for (const bullet of proj.bullets || []) {
+          for (const bullet of displayBullets) {
             paragraphs.push(
               new Paragraph({
                 bullet: { level: 0 },
                 spacing: { after: 30 },
-                children: [new TextRun({ text: bullet.text, size: 20, font: "Calibri" })],
+                children: [new TextRun({ text: bullet.text.replace(/\s+/g, " ").trim(), size: 20, font: "Calibri" })],
               })
             );
           }
