@@ -460,4 +460,43 @@ export class TruthBoundValidator {
 
     return ungrounded;
   }
+
+  /**
+   * Reusable check returning any ungrounded numeric tokens or restricted tech entities
+   * not evidenced in `sourceText` or supplied Career Vault entries/facts.
+   */
+  static findUngroundedTokens(
+    candidateText: string,
+    sourceText: string,
+    candidateEntries: BankEntry[],
+    candidateFacts: StructuredFact[],
+    extraQuarantinedKeywords?: string[]
+  ): { ungroundedNumbers: string[]; ungroundedEntities: string[] } {
+    const allowedNumbers = new Set(
+      this.extractNumericTokens(sourceText).map((t) => this.normalizeNumericToken(t))
+    );
+    for (const fact of candidateFacts) {
+      if (fact.valueNumeric !== null && fact.valueNumeric !== undefined) {
+        allowedNumbers.add(this.normalizeNumericToken(String(fact.valueNumeric)));
+      }
+      if (fact.valueText) {
+        for (const num of this.extractNumericTokens(fact.valueText)) {
+          allowedNumbers.add(this.normalizeNumericToken(num));
+        }
+      }
+    }
+
+    const ungroundedNumbers = this.extractNumericTokens(candidateText).filter(
+      (num) => !allowedNumbers.has(this.normalizeNumericToken(num))
+    );
+    const ungroundedEntities = this.detectUngroundedEntities(
+      candidateText,
+      sourceText.toLowerCase(),
+      candidateEntries,
+      candidateFacts,
+      extraQuarantinedKeywords
+    );
+
+    return { ungroundedNumbers, ungroundedEntities };
+  }
 }

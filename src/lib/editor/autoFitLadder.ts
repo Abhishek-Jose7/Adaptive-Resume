@@ -1,4 +1,22 @@
-import { ResumeDoc, ResumeBullet } from "@/types/resume";
+import { ResumeDoc } from "@/types/resume";
+
+export interface PageDimensions {
+  isA4: boolean;
+  pageWidthPx: number;
+  pageHeightPx: number;
+}
+
+/**
+ * Returns canonical CSS pixel dimensions at 96 DPI for A4 (210x297mm) or US Letter (8.5x11in).
+ */
+export function getPageDimensions(doc?: Partial<ResumeDoc> | null): PageDimensions {
+  const isA4 = (doc?.page?.size || "A4") !== "LETTER";
+  return {
+    isA4,
+    pageWidthPx: isA4 ? 794 : 816,
+    pageHeightPx: isA4 ? 1123 : 1056,
+  };
+}
 
 export interface AutoFitSettings {
   step: number; // 1 to 8
@@ -25,10 +43,21 @@ export class AutoFitLadder {
    * onto a single A4/LETTER resume page without hiding content.
    */
   static recommendedStepForOnePage(doc: ResumeDoc): number {
-    if (doc.template?.id === "dense-single-page") {
+    const tid = doc.template?.id || "classic-ats";
+    if (tid === "dense-single-page") {
       return 8;
     }
-    const totalChars = this.calculateTotalChars(doc);
+    const baseChars = this.calculateTotalChars(doc);
+    // Wider/2-column templates wrap slightly taller per character, so nudge effective density up gently.
+    const layoutWeight =
+      tid === "luxurious-grid"
+        ? 1.24
+        : tid === "technical-scholar" || tid === "minimal-executive"
+          ? 1.14
+          : tid === "modern-ats"
+            ? 1.08
+            : 1.0;
+    const totalChars = Math.round(baseChars * layoutWeight);
     if (totalChars <= 2000) return 1;
     if (totalChars <= 2400) return 2;
     if (totalChars <= 2800) return 3;
@@ -37,6 +66,37 @@ export class AutoFitLadder {
     if (totalChars <= 3900) return 6;
     if (totalChars <= 4200) return 7;
     return 8;
+  }
+
+  /**
+   * Computes proportionally tightened typography and spacing values so an overflowing template
+   * compresses cleanly onto 1 A4/Letter page on first paint without incremental resize flicker.
+   */
+  static computeTighterParams(
+    current: {
+      fontSizePt: number;
+      lineHeight: number;
+      sectionGapRem: number;
+      marginInches: number;
+    },
+    measuredHeightPx: number,
+    targetHeightPx: number
+  ): {
+    fontSizePt: number;
+    lineHeight: number;
+    sectionGapRem: number;
+    marginInches: number;
+  } {
+    if (measuredHeightPx <= targetHeightPx || measuredHeightPx <= 0) {
+      return current;
+    }
+    const overflowRatio = Math.max(0.7, Math.min(0.99, (targetHeightPx - 6) / measuredHeightPx));
+    return {
+      fontSizePt: Math.max(7.2, Number((current.fontSizePt * Math.pow(overflowRatio, 0.72)).toFixed(2))),
+      lineHeight: Math.max(1.06, Number((current.lineHeight * Math.pow(overflowRatio, 0.55)).toFixed(3))),
+      sectionGapRem: Math.max(0.24, Number((current.sectionGapRem * Math.pow(overflowRatio, 1.35)).toFixed(3))),
+      marginInches: Math.max(0.24, Number((current.marginInches * Math.pow(overflowRatio, 1.15)).toFixed(3))),
+    };
   }
 
   /**

@@ -31,7 +31,6 @@ export function DenseSinglePageTemplate({
   const pageWidthPx = isA4 ? 794 : 816;
   const pageHeightPx = isA4 ? 1123 : 1056;
 
-  // Enforce dense ceiling even if AutoFit passed larger default step values
   const effectiveFontPt = Math.min(fontSizePt, 9.0);
   const effectiveLineHeight = Math.min(lineHeight, 1.18);
   const effectiveGapRem = Math.min(sectionGapRem, 0.45);
@@ -295,10 +294,9 @@ export function DenseSinglePageTemplate({
 
   return (
     <div
-      className="bg-white text-gray-950 font-serif shadow-md print:shadow-none mx-auto w-full transition-all box-border"
+      className="bg-white text-gray-950 font-serif mx-auto w-full box-border"
       style={{
         maxWidth: `${pageWidthPx}px`,
-        minHeight: `${pageHeightPx}px`,
         padding: `${effectiveMarginIn}in`,
         fontSize: `${effectiveFontPt}pt`,
         lineHeight: effectiveLineHeight,

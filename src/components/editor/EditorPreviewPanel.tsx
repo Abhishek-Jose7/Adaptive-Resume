@@ -2,9 +2,9 @@
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { ResumeDocStore, EditorState } from "@/lib/editor/resumeDocStore";
-import { TemplateRenderer } from "@/components/templates/TemplateRenderer";
+import { TemplateRenderer, FitMeasuredReport } from "@/components/templates/TemplateRenderer";
 import { AtsLinter } from "@/lib/editor/atsLinter";
-import { AutoFitLadder } from "@/lib/editor/autoFitLadder";
+import { AutoFitLadder, getPageDimensions } from "@/lib/editor/autoFitLadder";
 import { budgetResumeForOnePageA4 } from "@/lib/editor/onePageA4Budgeter";
 import { downloadResumePdf } from "@/lib/export/pdfGenerator";
 import { PlainTextSerializer } from "@/lib/export/plainTextSerializer";
@@ -23,11 +23,17 @@ import {
   Terminal,
   Copy,
   Eye,
+  Sparkles,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { ShareModal } from "@/components/share/ShareModal";
 import { QualityGateModal } from "@/components/export/QualityGateModal";
 import { VersionDiffModal } from "@/components/editor/VersionDiffModal";
+import {
+  RegenerateDraftModal,
+  RegenerateDraftSuccessPayload,
+} from "@/components/editor/RegenerateDraftModal";
 
 interface Props {
   store: ResumeDocStore;
@@ -45,7 +51,7 @@ export function EditorPreviewPanel({
   autosaveStatus,
 }: Props) {
   const doc = editorState.doc;
-  const [templateId, setTemplateId] = useState<string>(doc.template?.id || "classic-ats");
+  const templateId = doc.template?.id || "classic-ats";
   const [autoFitStep, setAutoFitStep] = useState<number>(() =>
     AutoFitLadder.recommendedStepForOnePage(doc)
   );
@@ -53,6 +59,8 @@ export function EditorPreviewPanel({
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [showQualityGateModal, setShowQualityGateModal] = useState<boolean>(false);
   const [showVersionDiffModal, setShowVersionDiffModal] = useState<boolean>(false);
+  const [showRegenerateModal, setShowRegenerateModal] = useState<boolean>(false);
+  const [regenNotice, setRegenNotice] = useState<RegenerateDraftSuccessPayload | null>(null);
   const [resumeVersions, setResumeVersions] = useState<any[]>([]);
   const [exporting, setExporting] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<"visual" | "ats-text">("visual");
@@ -80,35 +88,28 @@ export function EditorPreviewPanel({
   const fitSettings = useMemo(() => AutoFitLadder.evaluateFit(doc, autoFitStep), [doc, autoFitStep]);
   const plainTextPreview = useMemo(() => PlainTextSerializer.serialize(doc), [doc]);
   const currentPageSize = doc.page?.size === "LETTER" ? "LETTER" : "A4";
-  const pageWidthPx = currentPageSize === "A4" ? 794 : 816;
-  const pageHeightPx = currentPageSize === "A4" ? 1123 : 1056;
+  const { pageWidthPx, pageHeightPx } = getPageDimensions(doc);
   const paperRef = useRef<HTMLDivElement>(null);
-  const [renderedHeightPx, setRenderedHeightPx] = useState<number>(pageHeightPx);
+  const [fitReport, setFitReport] = useState<FitMeasuredReport>({
+    naturalHeightPx: pageHeightPx,
+    finalHeightPx: pageHeightPx,
+    pageHeightPx,
+    overflows: false,
+    fitZoom: 1,
+  });
 
-  useEffect(() => {
-    const recommended = AutoFitLadder.recommendedStepForOnePage(doc);
-    setAutoFitStep((prev) => (recommended > prev ? recommended : prev));
-  }, [doc]);
+  const handleFitMeasured = useCallback((report: FitMeasuredReport) => {
+    setFitReport((prev) =>
+      prev.finalHeightPx === report.finalHeightPx &&
+      prev.overflows === report.overflows &&
+      prev.fitZoom === report.fitZoom
+        ? prev
+        : report
+    );
+  }, []);
 
-  useEffect(() => {
-    const el = paperRef.current;
-    if (!el || previewMode !== "visual") return;
-    const measure = () => {
-      const h = el.scrollHeight;
-      setRenderedHeightPx(h);
-      if (h > pageHeightPx + 6 && autoFitStep < 8) {
-        setAutoFitStep((prev) => (prev < 8 ? prev + 1 : prev));
-      }
-    };
-    measure();
-    if (typeof ResizeObserver !== "undefined") {
-      const ro = new ResizeObserver(() => measure());
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
-  }, [doc, templateId, autoFitStep, previewMode, pageHeightPx]);
-
-  const overflowsOnePage = renderedHeightPx > pageHeightPx + 6;
+  const overflowsOnePage = fitReport.overflows;
+  const renderedHeightPx = fitReport.finalHeightPx;
   const handleTrimToFitOnePage = () => {
     const fitted = budgetResumeForOnePageA4(doc);
     store.applyDocumentUpdate(fitted);
@@ -116,14 +117,12 @@ export function EditorPreviewPanel({
   };
 
   const handleTemplateChange = (newTemplate: string) => {
-    setTemplateId(newTemplate);
+    const nextStep = AutoFitLadder.recommendedStepForOnePage({
+      ...doc,
+      template: { ...doc.template, id: newTemplate },
+    });
+    setAutoFitStep(nextStep);
     store.setTemplateId(newTemplate);
-    setAutoFitStep(
-      AutoFitLadder.recommendedStepForOnePage({
-        ...doc,
-        template: { ...doc.template, id: newTemplate },
-      })
-    );
   };
 
   const handleExportTxt = async () => {
@@ -254,6 +253,15 @@ export function EditorPreviewPanel({
         </div>
 
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-rule px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => setShowRegenerateModal(true)}
+            className="btn btn-sm border-stamp/50 bg-paper text-ink hover:bg-paper-deep"
+            title="Regenerate this draft with custom instructions"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-stamp" strokeWidth={1.8} />
+            Regenerate draft
+          </button>
           <button onClick={() => setShowVersionDiffModal(true)} className="btn btn-sm">
             <GitCompare className="h-3.5 w-3.5" strokeWidth={1.7} />
             Versions
@@ -326,8 +334,65 @@ export function EditorPreviewPanel({
         onBranchCreated={loadVersions}
       />
 
+      <RegenerateDraftModal
+        isOpen={showRegenerateModal}
+        onClose={() => setShowRegenerateModal(false)}
+        resumeId={resumeId}
+        currentDoc={doc}
+        onSuccess={(payload) => {
+          store.applyDocumentUpdate(payload.document);
+          setAutoFitStep(AutoFitLadder.recommendedStepForOnePage(payload.document));
+          setRegenNotice(payload);
+        }}
+      />
+
       <div className="flex flex-1 justify-center overflow-y-auto p-4 sm:p-6">
         <div className="relative w-full" style={{ maxWidth: `${pageWidthPx}px` }}>
+          {regenNotice && (
+            <div className="mb-3 border border-stamp/40 bg-sheet px-3 py-2.5 text-[12px] shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                      <Sparkles className="h-3.5 w-3.5 text-stamp" />
+                      Draft updated
+                    </span>
+                    <span className="border border-rule bg-paper-alt px-1.5 py-0.5 font-mono text-[10px] text-graphite">
+                      {regenNotice.providerLabel}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-graphite leading-snug">{regenNotice.changeSummary}</p>
+                  {regenNotice.fallbackReason && (
+                    <p className="mt-0.5 font-mono text-[10.5px] text-marker-dark">
+                      {regenNotice.fallbackReason}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      store.undo();
+                      setRegenNotice(null);
+                    }}
+                    disabled={editorState.past.length === 0}
+                    className="rounded border border-rule bg-paper px-2 py-0.5 text-[11px] font-medium text-ink hover:bg-paper-deep disabled:opacity-40"
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRegenNotice(null)}
+                    className="p-0.5 text-graphite hover:text-ink"
+                    aria-label="Dismiss notice"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-rule bg-sheet px-2.5 py-1.5 text-[11.5px]">
             <span className={overflowsOnePage ? "text-marker-dark font-medium" : "text-press font-medium"}>
               {overflowsOnePage
@@ -393,6 +458,8 @@ export function EditorPreviewPanel({
                 lineHeight={fitSettings.lineHeight}
                 sectionGapRem={fitSettings.sectionGapRem}
                 marginInches={fitSettings.marginInches}
+                fitOnePage={true}
+                onFitMeasured={handleFitMeasured}
                 onElementClick={(section, id) => store.setActiveLocation(section, id)}
               />
               {overflowsOnePage && (

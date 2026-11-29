@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { ResumeDocStore } from "@/lib/editor/resumeDocStore";
 import { AtsLinter } from "@/lib/editor/atsLinter";
-import { AutoFitLadder } from "@/lib/editor/autoFitLadder";
+import { AutoFitLadder, getPageDimensions } from "@/lib/editor/autoFitLadder";
 import { PlainTextSerializer } from "@/lib/export/plainTextSerializer";
 import { DocxGenerator } from "@/lib/export/docxGenerator";
+import { generateResumePdfBlob } from "@/lib/export/pdfGenerator";
 import { ResumeDoc } from "@/types/resume";
 
 describe("Milestone M4: Resume Editor, Templates & Export Verification", () => {
@@ -193,6 +194,39 @@ describe("Milestone M4: Resume Editor, Templates & Export Verification", () => {
       const step5 = AutoFitLadder.evaluateFit(sampleDoc, 5);
       expect(step5.marginInches).toBe(0.5);
       expect(step5.fontSizePt).toBeGreaterThanOrEqual(9.0); // Never below 9pt floor
+    });
+
+    it("computes canonical A4 page dimensions and scales overflowing layouts cleanly", () => {
+      const a4Dims = getPageDimensions({ ...sampleDoc, page: { size: "A4", targetPages: 1 } });
+      expect(a4Dims.isA4).toBe(true);
+      expect(a4Dims.pageWidthPx).toBe(794);
+      expect(a4Dims.pageHeightPx).toBe(1123);
+
+      const gridStep = AutoFitLadder.recommendedStepForOnePage({
+        ...sampleDoc,
+        template: { id: "luxurious-grid", version: "1.0", theme: {} },
+      });
+      expect(gridStep).toBeGreaterThanOrEqual(1);
+
+      const tightened = AutoFitLadder.computeTighterParams(
+        { fontSizePt: 10, lineHeight: 1.32, sectionGapRem: 0.75, marginInches: 0.5 },
+        1350,
+        1123
+      );
+      expect(tightened.fontSizePt).toBeLessThan(10);
+      expect(tightened.fontSizePt).toBeGreaterThanOrEqual(7.2);
+      expect(tightened.lineHeight).toBeLessThan(1.32);
+      expect(tightened.marginInches).toBeLessThan(0.5);
+    });
+
+    it("generates a single-page A4 PDF blob even with rich content", () => {
+      const a4Doc: ResumeDoc = {
+        ...sampleDoc,
+        page: { size: "A4", targetPages: 1 },
+      };
+      const pdfBlob = generateResumePdfBlob(a4Doc);
+      expect(pdfBlob).toBeDefined();
+      expect(pdfBlob.size).toBeGreaterThan(1000);
     });
   });
 

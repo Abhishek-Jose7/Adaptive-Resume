@@ -1,10 +1,10 @@
 "use client";
 
 import React from "react";
-import { ResumeDoc } from "@/types/resume";
 import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
-import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
+import { formatResumeDateRange, formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
+import { getPageDimensions } from "@/lib/editor/autoFitLadder";
 
 export function TechnicalScholarTemplate({
   doc,
@@ -15,40 +15,266 @@ export function TechnicalScholarTemplate({
   onElementClick,
   readOnly = false,
 }: TemplateProps) {
+  const { pageWidthPx } = getPageDimensions(doc);
   const handleClick = (section: string, id?: string) => {
     if (!readOnly && onElementClick) {
       onElementClick(section, id);
     }
   };
 
+  const DEFAULT_SECTION_ORDER = ["skills", "experience", "projects", "education", "certifications"];
+  const rawThemeOrder = (doc.template?.theme?.sectionOrder || []).filter((s) => s !== "profile");
+  const normalizedOrder = Array.from(
+    new Set([
+      ...rawThemeOrder.map((s) => (s === "awards" ? "certifications" : s)),
+      ...DEFAULT_SECTION_ORDER,
+    ])
+  );
+
+  let sectionCounter = 0;
+  const nextNum = () => {
+    sectionCounter += 1;
+    return String(sectionCounter).padStart(2, "0");
+  };
+
+  const renderSection = (secKey: string): React.ReactNode => {
+    switch (secKey) {
+      case "skills":
+        if (!doc.skills || doc.skills.length === 0) return null;
+        return (
+          <section
+            key="skills"
+            onClick={() => handleClick("skills")}
+            style={{ marginTop: `${sectionGapRem}rem` }}
+            className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded px-0.5" : ""}`}
+          >
+            <h2
+              className="font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5"
+              style={{ fontSize: "0.98em" }}
+            >
+              {nextNum()}. Technical Skills &amp; Architecture
+            </h2>
+            {(() => {
+              const grouped = getGroupedSkills(doc.skills);
+              const hasCategories = grouped.length > 1 || (grouped.length === 1 && Boolean(grouped[0].category));
+              if (hasCategories) {
+                return (
+                  <div className="space-y-0.5 mt-1 text-gray-800 font-sans" style={{ fontSize: "0.94em" }}>
+                    {grouped.map((g, idx) => (
+                      <div key={idx}>
+                        <span className="font-bold text-[#10241c]">{g.category}: </span>
+                        <span>{g.items.join(", ")}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              }
+              return (
+                <div className="mt-1 text-gray-800 font-sans" style={{ fontSize: "0.94em" }}>
+                  <span className="font-bold text-[#10241c]">Stack: </span>
+                  {doc.skills.map((s) => s.name).join(", ")}
+                </div>
+              );
+            })()}
+          </section>
+        );
+
+      case "experience":
+        if (!doc.experience || doc.experience.length === 0) return null;
+        return (
+          <section key="experience" style={{ marginTop: `${sectionGapRem}rem` }}>
+            <h2
+              className="font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5"
+              style={{ fontSize: "0.98em" }}
+            >
+              {nextNum()}. Engineering &amp; Research Experience
+            </h2>
+            <div className="space-y-1.5 mt-1">
+              {doc.experience.map((exp) => (
+                <div
+                  key={exp.id}
+                  onClick={() => handleClick("experience", exp.id)}
+                  className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded px-0.5" : ""}`}
+                >
+                  <div className="flex justify-between items-baseline" style={{ fontSize: "0.96em" }}>
+                    <div>
+                      <span className="font-bold text-gray-900 font-sans">{exp.position}</span>
+                      <span className="text-gray-600"> @ {exp.company}</span>
+                    </div>
+                    <span className="text-gray-500 shrink-0 ml-2" style={{ fontSize: "0.9em" }}>
+                      [{formatResumeDateRange(exp.startDate, exp.endDate, { isCurrent: exp.isCurrent })}]
+                    </span>
+                  </div>
+
+                  <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800 font-sans" style={{ fontSize: "0.94em" }}>
+                    {exp.bullets.map((b) => (
+                      <li key={b.id}>{b.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+
+      case "projects":
+        if (!doc.projects || doc.projects.length === 0) return null;
+        return (
+          <section key="projects" style={{ marginTop: `${sectionGapRem}rem` }}>
+            <h2
+              className="font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5"
+              style={{ fontSize: "0.98em" }}
+            >
+              {nextNum()}. Systems &amp; Open-Source Projects
+            </h2>
+            <div className="space-y-1.5 mt-1">
+              {doc.projects.map((proj) => (
+                <div
+                  key={proj.id}
+                  onClick={() => handleClick("projects", proj.id)}
+                  className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded px-0.5" : ""}`}
+                >
+                  <div className="flex justify-between items-baseline font-bold text-gray-900 font-sans" style={{ fontSize: "0.96em" }}>
+                    <span>
+                      <span className="font-bold text-gray-900">{proj.name}</span>
+                      {proj.role && <span className="font-bold text-[#10241c]"> ({proj.role})</span>}
+                    </span>
+                    {proj.url && (
+                      <a
+                        href={proj.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-normal text-[#10241c] hover:underline font-mono shrink-0 ml-2"
+                        style={{ fontSize: "0.88em" }}
+                      >
+                        {proj.url}
+                      </a>
+                    )}
+                  </div>
+                  {proj.description && (
+                    <p className="text-gray-700 mt-0.5 font-sans" style={{ fontSize: "0.92em" }}>
+                      {shortenProjectDescription(proj.description) || proj.description}
+                    </p>
+                  )}
+                  <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800 font-sans" style={{ fontSize: "0.94em" }}>
+                    {proj.bullets.map((b) => (
+                      <li key={b.id}>{b.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+
+      case "education":
+        if (!doc.education || doc.education.length === 0) return null;
+        return (
+          <section key="education" style={{ marginTop: `${sectionGapRem}rem` }}>
+            <h2
+              className="font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5"
+              style={{ fontSize: "0.98em" }}
+            >
+              {nextNum()}. Education &amp; Research Foundations
+            </h2>
+            <div className="space-y-1 mt-1 font-sans">
+              {doc.education.map((edu) => (
+                <div
+                  key={edu.id}
+                  onClick={() => handleClick("education", edu.id)}
+                  className={`flex justify-between items-baseline cursor-pointer ${
+                    !readOnly ? "hover:bg-[#becbbf]/20 rounded px-0.5" : ""
+                  }`}
+                  style={{ fontSize: "0.95em" }}
+                >
+                  <div>
+                    <span className="font-bold text-gray-900">{edu.degree}</span>
+                    {edu.field && <span className="font-bold text-gray-900"> in {edu.field}</span>} —{" "}
+                    <span className="text-gray-900 font-bold">{edu.institution}</span>
+                  </div>
+                  <span className="text-gray-500 font-mono shrink-0 ml-2" style={{ fontSize: "0.9em" }}>
+                    {formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+
+      case "certifications":
+        if (!((doc.awards && doc.awards.length > 0) || (doc.certifications && doc.certifications.length > 0))) {
+          return null;
+        }
+        return (
+          <section
+            key="certifications"
+            onClick={() => handleClick("certifications")}
+            style={{ marginTop: `${sectionGapRem}rem` }}
+            className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded px-0.5" : ""}`}
+          >
+            <h2
+              className="font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5"
+              style={{ fontSize: "0.98em" }}
+            >
+              {nextNum()}. Achievements &amp; Certifications
+            </h2>
+            <ul className="list-disc pl-4 mt-1 space-y-0.5 text-gray-800 font-sans" style={{ fontSize: "0.93em" }}>
+              {(doc.awards || []).map((a) => {
+                const showIssuer =
+                  a.issuer && a.issuer.trim().toLowerCase() !== a.name.trim().toLowerCase();
+                return (
+                  <li key={a.id}>
+                    <span className="font-bold text-gray-900">{a.name}</span>
+                    {showIssuer ? `: ${a.issuer}` : ""}
+                    {a.issueDate ? ` (${formatResumeDate(a.issueDate)})` : ""}
+                  </li>
+                );
+              })}
+              {(doc.certifications || []).map((c) => (
+                <li key={c.id}>
+                  <span className="font-bold text-gray-900">{c.name}</span>
+                  {c.issuer ? ` — ${c.issuer}` : ""}
+                  {c.issueDate ? ` (${formatResumeDate(c.issueDate)})` : ""}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+
+      default:
+        return null;
+    }
+  };
+
   return (
     <div
-      className="bg-white text-gray-900 font-mono shadow-md print:shadow-none mx-auto w-full max-w-[816px] min-h-[1056px] transition-all"
+      className="bg-white text-gray-900 font-mono mx-auto w-full box-border"
       style={{
+        maxWidth: `${pageWidthPx}px`,
         padding: `${marginInches}in`,
         fontSize: `${fontSizePt}pt`,
-        lineHeight: lineHeight,
+        lineHeight,
       }}
     >
-      {/* Technical Header */}
       <header
         onClick={() => handleClick("profile")}
-        className={`border-b-2 border-[#10241c] pb-3 cursor-pointer ${
-          !readOnly ? "hover:bg-[#becbbf]/20 rounded p-1" : ""
+        className={`border-b-2 border-[#10241c] pb-2 cursor-pointer ${
+          !readOnly ? "hover:bg-[#becbbf]/20 rounded px-0.5" : ""
         }`}
       >
-        <div className="flex flex-col sm:flex-row justify-between items-baseline">
-          <h1 className="text-xl font-bold tracking-tight text-gray-900 font-sans">
+        <div className="flex flex-col sm:flex-row justify-between items-baseline gap-1">
+          <h1 className="font-bold tracking-tight text-gray-900 font-sans leading-tight" style={{ fontSize: "1.8em" }}>
             {doc.profile.fullName || "Candidate Name"}
           </h1>
           {doc.profile.headline && (
-            <span className="text-xs font-semibold text-[#10241c] font-sans">
-              {"// "}{doc.profile.headline}
+            <span className="font-semibold text-[#10241c] font-sans" style={{ fontSize: "0.96em" }}>
+              {"// "}
+              {doc.profile.headline}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-gray-600 mt-1">
+        <div className="flex flex-wrap items-center gap-x-2 text-gray-600 mt-1" style={{ fontSize: "0.88em" }}>
           {doc.profile.email && <span>{doc.profile.email}</span>}
           {doc.profile.phone && <span>:: {doc.profile.phone}</span>}
           {doc.profile.location && <span>:: {doc.profile.location}</span>}
@@ -69,148 +295,19 @@ export function TechnicalScholarTemplate({
         </div>
       </header>
 
-      {/* Technical Skills Taxonomy */}
-      {doc.skills && doc.skills.length > 0 && (
+      {doc.profile.summary && (
         <section
-          onClick={() => handleClick("skills")}
-          style={{ marginTop: `${sectionGapRem}rem` }}
-          className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded p-1" : ""}`}
+          onClick={() => handleClick("profile")}
+          style={{ marginTop: `${sectionGapRem * 0.85}rem` }}
+          className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded px-0.5" : ""}`}
         >
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5">
-            01. Technical Skills & Architecture
-          </h2>
-          {(() => {
-            const grouped = getGroupedSkills(doc.skills);
-            const hasCategories = grouped.length > 1 || (grouped.length === 1 && Boolean(grouped[0].category));
-            if (hasCategories) {
-              return (
-                <div className="space-y-1 mt-1 text-xs text-gray-800 font-sans">
-                  {grouped.map((g, idx) => (
-                    <div key={idx}>
-                      <span className="font-bold text-[#10241c]">{g.category}: </span>
-                      <span>{g.items.join(", ")}</span>
-                    </div>
-                  ))}
-                </div>
-              );
-            }
-            return (
-              <div className="mt-1 text-xs text-gray-800">
-                <span className="font-bold text-[#10241c]">Stack: </span>
-                {doc.skills.map((s) => s.name).join(", ")}
-              </div>
-            );
-          })()}
+          <p className="text-gray-800 font-sans" style={{ fontSize: "0.94em" }}>
+            {doc.profile.summary}
+          </p>
         </section>
       )}
 
-      {/* Engineering Experience */}
-      {doc.experience && doc.experience.length > 0 && (
-        <section style={{ marginTop: `${sectionGapRem}rem` }}>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5">
-            02. Engineering & Research Experience
-          </h2>
-          <div className="space-y-3 mt-2">
-            {doc.experience.map((exp) => (
-              <div
-                key={exp.id}
-                onClick={() => handleClick("experience", exp.id)}
-                className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded p-1" : ""}`}
-              >
-                <div className="flex justify-between items-baseline text-xs">
-                  <div>
-                    <span className="font-bold text-gray-900 font-sans">{exp.position}</span>
-                    <span className="text-gray-600"> @ {exp.company}</span>
-                  </div>
-                  <span className="text-[11px] text-gray-500">
-                    [{formatResumeDateRange(exp.startDate, exp.endDate, { isCurrent: exp.isCurrent })}]
-                  </span>
-                </div>
-
-                <ul className="list-disc pl-4 mt-1 space-y-0.5 text-xs text-gray-800 font-sans">
-                  {exp.bullets.map((b) => (
-                    <li key={b.id} className="leading-snug">
-                      {b.text}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Projects & Systems */}
-      {doc.projects && doc.projects.length > 0 && (
-        <section style={{ marginTop: `${sectionGapRem}rem` }}>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5">
-            03. Systems & Open-Source Projects
-          </h2>
-          <div className="space-y-2 mt-2">
-            {doc.projects.map((proj) => (
-              <div
-                key={proj.id}
-                onClick={() => handleClick("projects", proj.id)}
-                className={`cursor-pointer ${!readOnly ? "hover:bg-[#becbbf]/20 rounded p-1" : ""}`}
-              >
-                <div className="flex justify-between items-baseline text-xs font-bold text-gray-900 font-sans">
-                  <span>
-                    <span className="font-bold text-gray-900">{proj.name}</span>
-                    {proj.role && <span className="font-bold text-[#10241c]"> ({proj.role})</span>}
-                  </span>
-                  {proj.url && (
-                    <a
-                      href={proj.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] font-normal text-[#10241c] hover:underline font-mono"
-                    >
-                      {proj.url}
-                    </a>
-                  )}
-                </div>
-                {proj.description && (
-                  <p className="text-xs text-gray-700 mt-0.5 font-sans">{shortenProjectDescription(proj.description) || proj.description}</p>
-                )}
-                <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-xs text-gray-800 font-sans">
-                  {proj.bullets.map((b) => (
-                    <li key={b.id}>{b.text}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Education */}
-      {doc.education && doc.education.length > 0 && (
-        <section style={{ marginTop: `${sectionGapRem}rem` }}>
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#10241c] font-sans border-b border-gray-200 pb-0.5">
-            04. Education & Research Foundations
-          </h2>
-          <div className="space-y-1.5 mt-1.5 font-sans">
-            {doc.education.map((edu) => (
-              <div
-                key={edu.id}
-                onClick={() => handleClick("education", edu.id)}
-                className={`flex justify-between items-baseline text-xs cursor-pointer ${
-                  !readOnly ? "hover:bg-[#becbbf]/20 rounded p-1" : ""
-                }`}
-              >
-                <div>
-                  <span className="font-bold text-gray-900">{edu.degree}</span>
-                  {edu.field && <span className="font-bold text-gray-900"> in {edu.field}</span>} —{" "}
-                  <span className="text-gray-900 font-bold">{edu.institution}</span>
-                </div>
-                <span className="text-[11px] text-gray-500 font-mono">
-                  {formatResumeDateRange(edu.startDate, edu.endDate, { isEducation: true })}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {normalizedOrder.map((secKey) => renderSection(secKey))}
     </div>
   );
 }

@@ -201,7 +201,7 @@ export function ClassicAtsTemplate({
         if (!doc.education || doc.education.length === 0) return null;
         return (
           <section key="education" style={{ marginTop: `${sectionGapRem}rem` }}>
-            <h2 className="text-[9.5pt] font-bold uppercase tracking-wider border-b border-gray-800 pb-0.5 text-gray-900">
+            <h2 className="font-bold uppercase tracking-wider border-b border-gray-800 pb-0.5 text-gray-900" style={{ fontSize: "1em" }}>
               Education
             </h2>
             <div className="space-y-1 mt-1">
@@ -215,13 +215,13 @@ export function ClassicAtsTemplate({
                     onClick={() => handleClick("education", edu.id)}
                     className={`cursor-pointer ${!readOnly ? "hover:bg-blue-50/40 rounded px-1" : ""}`}
                   >
-                    <div className="flex justify-between items-baseline text-[9.4pt] text-gray-900">
+                    <div className="flex justify-between items-baseline text-gray-900" style={{ fontSize: "0.98em" }}>
                       <span className="font-bold">{edu.institution}</span>
-                      <span className="text-[9pt] font-normal text-gray-800 shrink-0 ml-2">
+                      <span className="font-normal text-gray-800 shrink-0 ml-2" style={{ fontSize: "0.94em" }}>
                         {dateRange}
                       </span>
                     </div>
-                    <div className="text-[9pt] italic text-gray-800">
+                    <div className="italic text-gray-800" style={{ fontSize: "0.94em" }}>
                       {edu.degree || "Degree"}
                       {edu.field ? ` — ${edu.field}` : ""}
                     </div>
@@ -274,10 +274,9 @@ export function ClassicAtsTemplate({
 
   return (
     <div
-      className="bg-white text-gray-900 font-serif shadow-md print:shadow-none mx-auto w-full transition-all box-border"
+      className="bg-white text-gray-900 font-serif mx-auto w-full box-border"
       style={{
         maxWidth: `${pageWidthPx}px`,
-        minHeight: `${pageHeightPx}px`,
         padding: `${marginInches}in`,
         fontSize: `${fontSizePt}pt`,
         lineHeight,
@@ -290,13 +289,13 @@ export function ClassicAtsTemplate({
           !readOnly ? "hover:bg-blue-50/40 rounded px-1" : ""
         }`}
       >
-        <h1 className="text-[20pt] font-bold tracking-tight text-gray-900 leading-tight">
+        <h1 className="font-bold tracking-tight text-gray-900 leading-tight" style={{ fontSize: "1.95em" }}>
           {doc.profile.fullName || doc.profile.name || "Your Full Name"}
         </h1>
         {headline && (
-          <p className="text-[9.5pt] font-medium text-gray-700 mt-0.5">{headline}</p>
+          <p className="font-medium text-gray-700 mt-0.5" style={{ fontSize: "0.96em" }}>{headline}</p>
         )}
-        <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-[8.8pt] text-gray-800 mt-1">
+        <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-gray-800 mt-1" style={{ fontSize: "0.9em" }}>
           {[
             doc.profile.phone ? <span key="phone">{doc.profile.phone}</span> : null,
             doc.profile.email ? <span key="email">{doc.profile.email}</span> : null,

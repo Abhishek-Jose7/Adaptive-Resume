@@ -64,12 +64,15 @@ export function generateResumePdfBlob(
   const presets = isDense
     ? [
         { margin: 24, basePt: 8.6, lineGap: 1.15, secGap: 5.5, itemGap: 3.5 },
-        { margin: 22, basePt: 8.2, lineGap: 1.12, secGap: 4.5, itemGap: 3 },
+        { margin: 21, basePt: 8.1, lineGap: 1.11, secGap: 4.5, itemGap: 2.5 },
+        { margin: 18, basePt: 7.5, lineGap: 1.07, secGap: 3.5, itemGap: 2 },
       ]
     : [
         { margin: 32, basePt: 9.4, lineGap: 1.22, secGap: 7.5, itemGap: 4.5 },
         { margin: 27, basePt: 8.8, lineGap: 1.18, secGap: 6, itemGap: 3.5 },
-        { margin: 23, basePt: 8.4, lineGap: 1.14, secGap: 5, itemGap: 3 },
+        { margin: 23, basePt: 8.3, lineGap: 1.13, secGap: 4.5, itemGap: 3 },
+        { margin: 20, basePt: 7.8, lineGap: 1.09, secGap: 3.8, itemGap: 2.2 },
+        { margin: 18, basePt: 7.3, lineGap: 1.06, secGap: 3.2, itemGap: 1.8 },
       ];
 
   let finalBlob: Blob | null = null;

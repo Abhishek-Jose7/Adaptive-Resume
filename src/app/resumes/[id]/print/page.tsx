@@ -117,6 +117,7 @@ export default function ResumePrintPage() {
           lineHeight={recommendedFit.lineHeight}
           sectionGapRem={recommendedFit.sectionGapRem}
           marginInches={recommendedFit.marginInches}
+          fitOnePage={true}
           readOnly={true}
         />
       </div>
