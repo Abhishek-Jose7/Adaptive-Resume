@@ -113,6 +113,16 @@ function shortEntryName(entry: BankEntry): string {
   return (entry.title || "Your work").split(/\s+[—–-]\s+/)[0].trim();
 }
 
+function sanitizeCoachLeadMessage(rawMessage: string, fallbackLead: string): string {
+  const clean = personalizeRoleFitText(rawMessage).replace(/\s+/g, " ").trim();
+  if (!clean) return fallbackLead;
+  // Remove embedded question sentences so the user only sees ONE clear question inside nextQuestion.question
+  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const nonQuestionSentences = sentences.filter((s) => !s.includes("?"));
+  const joined = nonQuestionSentences.join(" ").trim();
+  return joined.length >= 12 ? joined : fallbackLead;
+}
+
 function extractEntryMetrics(entry: BankEntry): string[] {
   const metrics: string[] = [];
   const texts = [
@@ -429,17 +439,17 @@ export class InterviewChatService {
         .join(", ");
       const modeIntro =
         params.mode === "system_design"
-          ? "I'm skipping small talk and going straight for architecture bottlenecks and failure modes."
+          ? "Skipping warm-ups and jumping straight into architecture bottlenecks."
           : params.mode === "active_qa"
-            ? "I built your active Q&A drill deck below — try answering my opening probe in your own words before revealing any model answer."
-            : "I'm running in active interviewer mode: answer each probe directly, I'll score what landed vs. what an interviewer would press harder on, and then fire the next question.";
+            ? "Here is your opening Q&A drill grounded in your Vault."
+            : "Answer the prompt below directly — I'll score it and fire follow-ups.";
 
       return {
         providerLabel: "Active Vault Coach (Deterministic)",
         modelName: "vault-coach-deterministic-v1",
         source: "deterministic_fallback",
         headline,
-        message: `I reviewed your Vault across ${topHooks}${jdTitle ? ` against ${jdTitle}` : ""}. ${modeIntro} Let's start right now.`,
+        message: `Loaded your Vault (${topHooks}${jdTitle ? ` for ${jdTitle}` : ""}). ${modeIntro}`,
         nextQuestion: {
           question: nextCard.question,
           topic: nextCard.topic,
@@ -597,6 +607,7 @@ export class InterviewChatService {
     mode: InterviewChatMode;
     focusEntryId?: string | null;
     targetJdText?: string | null;
+    attachedContext?: string | null;
     userMessage?: string;
     history?: InterviewChatHistoryTurn[];
     providerOverride?: LlmProvider;
@@ -643,20 +654,25 @@ export class InterviewChatService {
     const timeoutMs = params.timeoutMs ?? 12000;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
+    const hasDeepContext = Boolean(params.attachedContext && params.attachedContext.trim().length > 20);
+
     try {
       const llmPromise = provider.generateStructured<z.infer<typeof LlmCoachReplySchema>>({
         task: "interview_chat",
         systemPrompt: [
           "You are an ACTIVE, sharp senior engineering interviewer and interview coach running interactive preparation grounded strictly in the user's verified Career Vault.",
           "CRITICAL RULES:",
-          "1. BE ACTIVE, NOT PASSIVE: Never ask 'what do you want to work on?'. Always lead the session by challenging the user with a specific, crisp question tied to their actual projects, architecture choices, metrics, or JD gaps, and adapt every follow-up based on their answer.",
-          "2. SECOND-PERSON DIRECT VOICE: Speak directly to the user ('you', 'your', 'you built'). NEVER write third-person ('the candidate', 'they', 'their projects'). Model answers MUST be in crisp first-person ('I built...', 'We chose...') using ONLY real Vault facts.",
-          "3. ZERO FABRICATION: Never invent metrics, frameworks, employers, or incidents not present in careerVault. Notice when a skill is listed only as a tag without bullet proof and grill cleanly on that!",
-          "4. MODE GUIDANCE:",
+          "1. BE ACTIVE, NOT PASSIVE: Never ask 'what do you want to work on?'. Always lead with a concrete engineering/behavioral probe tied directly to their Vault.",
+          "2. ONE SINGLE CLEAR QUESTION PER TURN: Put 1-2 short sentences of coaching setup or feedback inside `message` with ZERO question marks (`?`). Put the ONLY interview question cleanly in `nextQuestion.question` (1-2 sharp sentences max), and keep `nextQuestion.whyAsked` concise (under 12 words).",
+          "3. SECOND-PERSON DIRECT VOICE: Speak directly to the user ('you', 'your', 'you built'). NEVER write third-person ('the candidate', 'they', 'their projects'). Model answers MUST be in crisp first-person ('I built...', 'We chose...') using ONLY real Vault facts.",
+          hasDeepContext
+            ? "4. DEEP PROJECT CONTEXT ATTACHED: Use `attachedProjectImplementationContext` (README / repo structure / architecture notes) together with `careerVault` and anything the user already explained in `recentConversation` to ask deeply specific implementation questions about real files, APIs, schemas, and design trade-offs. Never invent facts beyond these sources."
+            : "4. HONEST GROUNDING WHEN ONLY RESUME BULLETS EXIST: Without attached code/README, you ONLY know high-level resume bullets/tags — do NOT assume or claim hidden implementation details as facts! Instead, ask open discovery questions ('How did you actually implement...', 'Walk me through how...') to learn how the user built it, build progressively on what they explain in `recentConversation`, and never invent unstated metrics or mechanisms.",
+          "5. MODE GUIDANCE:",
           "   - mock_griller: Play a realistic technical interviewer. On 'kickoff', give a punchy 2-sentence game plan and fire Question #1 immediately. When the user submits an answer, evaluate honestly (`scoreOutOf10`, `whatWorked`, `whatToSharpen`, `modelAnswer`) and ask a sharper follow-up or pivot to an untested project/gap.",
           "   - active_qa: Act as an active study coach generating crisp Q&A pairs + challenging the user to explain concepts before peeking.",
           "   - system_design: Drill concurrency, latency, database locking, RAG failure modes, agent evals, and 10x scale bottlenecks on systems they actually built.",
-          "5. Reply with pure valid JSON ONLY matching EXACTLY this structure:",
+          "6. Reply with pure valid JSON ONLY matching EXACTLY this structure:",
           '{ "headline": string, "message": string, "evaluation": { "verdict": "Strong Answer" | "Solid Base · Needs Sharpening" | "Needs Concrete Proof", "scoreOutOf10": number, "whatWorked": string[], "whatToSharpen": string[], "modelAnswer": string } | null, "nextQuestion": { "question": string, "topic": string, "whyAsked": string, "hint": string }, "talkingPoints": string[], "suggestedReplies": string[], "qaDeck"?: [{ "category": "Technical Deep-Dive" | "System Architecture" | "Behavioral (STAR)" | "Gap Defense", "topic": string, "sourceTitle": string, "difficulty": "Core" | "Senior Probe" | "Curveball", "question": string, "whyInterviewerAsks": string, "sampleAnswer": string, "followUpProbe": string }] }',
           params.action === "kickoff"
             ? "Because action is 'kickoff', include 4-6 diverse `qaDeck` Q&A items spanning Technical Deep-Dive, System Architecture, Behavioral (STAR), and Gap Defense grounded in their Vault, plus your opening `nextQuestion`."
@@ -666,6 +682,9 @@ export class InterviewChatService {
           action: params.action,
           mode: params.mode,
           focusedEntry: focusEntry ? { id: focusEntry.id, title: focusEntry.title } : "All Vault Projects & Skills",
+          attachedProjectImplementationContext: hasDeepContext
+            ? params.attachedContext!.trim().slice(0, 6500)
+            : null,
           targetJobDescription: params.targetJdText ? params.targetJdText.slice(0, 4000) : null,
           latestUserMessage: params.userMessage || null,
           recentConversation: (params.history || []).slice(-8),
@@ -711,7 +730,7 @@ export class InterviewChatService {
         modelName,
         source: "ai_grounded",
         headline: personalizeRoleFitText(data.headline),
-        message: personalizeRoleFitText(data.message),
+        message: sanitizeCoachLeadMessage(data.message, baseline.message),
         evaluation: data.evaluation
           ? {
               verdict: data.evaluation.verdict,

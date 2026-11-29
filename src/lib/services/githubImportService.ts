@@ -19,7 +19,130 @@ export interface FetchUserReposOptions {
   token?: string;
 }
 
+export interface GitHubRepoContextSummary {
+  fullName: string;
+  url: string;
+  description: string | null;
+  language: string | null;
+  topics: string[];
+  topFiles: string[];
+  readmeExcerpt: string | null;
+  contextDigest: string;
+}
+
 export class GitHubImportService {
+  /**
+   * Parses either "owner/repo" or "https://github.com/owner/repo..." strictly to prevent SSRF.
+   */
+  static parseGitHubRepoSlug(input: string): { owner: string; repo: string } | null {
+    const trimmed = input.trim();
+    const urlMatch = trimmed.match(
+      /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git|\/.*|\?.*|#.*)?$/i
+    );
+    if (urlMatch?.[1] && urlMatch?.[2]) {
+      return { owner: urlMatch[1], repo: urlMatch[2] };
+    }
+    const slugMatch = trimmed.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
+    if (slugMatch?.[1] && slugMatch?.[2]) {
+      return { owner: slugMatch[1], repo: slugMatch[2] };
+    }
+    return null;
+  }
+
+  /**
+   * Fetches public repository metadata, top-level files, and README content strictly from api.github.com.
+   */
+  static async fetchPublicRepoContext(
+    repoUrlOrSlug: string,
+    token?: string
+  ): Promise<GitHubRepoContextSummary> {
+    const parsed = this.parseGitHubRepoSlug(repoUrlOrSlug);
+    if (!parsed) {
+      throw new Error("Enter a valid GitHub repo URL (e.g. https://github.com/owner/repo) or owner/repo.");
+    }
+
+    const headers: Record<string, string> = {
+      Accept: "application/vnd.github.v3+json",
+      "User-Agent": "ResumeMaker-InterviewCoach/1.0",
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token.trim()}`;
+    }
+
+    const baseApi = `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+
+    try {
+      const [metaRes, readmeRes, contentsRes] = await Promise.all([
+        fetch(baseApi, { headers, signal: controller.signal }),
+        fetch(`${baseApi}/readme`, {
+          headers: { ...headers, Accept: "application/vnd.github.raw+json" },
+          signal: controller.signal,
+        }).catch(() => null),
+        fetch(`${baseApi}/contents`, { headers, signal: controller.signal }).catch(() => null),
+      ]);
+
+      if (metaRes.status === 404) {
+        throw new Error(
+          `Repository '${parsed.owner}/${parsed.repo}' was not found or is private. Paste its README or notes directly instead.`
+        );
+      }
+      if (metaRes.status === 403 || metaRes.status === 429) {
+        throw new Error(
+          "GitHub API rate limit reached for unauthenticated requests. Paste your README or architecture notes directly instead."
+        );
+      }
+      if (!metaRes.ok) {
+        throw new Error(`GitHub API error (${metaRes.status}).`);
+      }
+
+      const meta = await metaRes.json();
+      const rawReadme = readmeRes && readmeRes.ok ? await readmeRes.text() : "";
+      const cleanReadme = rawReadme
+        .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim()
+        .slice(0, 4500);
+
+      let topFiles: string[] = [];
+      if (contentsRes && contentsRes.ok) {
+        const contentsJson = await contentsRes.json().catch(() => []);
+        if (Array.isArray(contentsJson)) {
+          topFiles = contentsJson
+            .slice(0, 20)
+            .map((item: any) => (item?.type === "dir" ? `${item.name}/` : String(item?.name || "")))
+            .filter(Boolean);
+        }
+      }
+
+      const parts = [
+        `GitHub Repository: ${meta.full_name} (${meta.html_url})`,
+        meta.description ? `Description: ${meta.description}` : "",
+        meta.language ? `Primary Language: ${meta.language}` : "",
+        Array.isArray(meta.topics) && meta.topics.length > 0
+          ? `Topics: ${meta.topics.slice(0, 10).join(", ")}`
+          : "",
+        topFiles.length > 0 ? `Top-Level Files: ${topFiles.join(", ")}` : "",
+        cleanReadme ? `\nREADME Excerpt:\n${cleanReadme}` : "",
+      ].filter(Boolean);
+
+      return {
+        fullName: meta.full_name,
+        url: meta.html_url,
+        description: meta.description || null,
+        language: meta.language || null,
+        topics: Array.isArray(meta.topics) ? meta.topics : [],
+        topFiles,
+        readmeExcerpt: cleanReadme || null,
+        contextDigest: parts.join("\n").slice(0, 5800),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * Fetches public repositories for a given GitHub username
    */

@@ -4,6 +4,7 @@ import {
   personalizeRoleFitText,
 } from "@/lib/services/roleFitComparisonService";
 import { InterviewChatService } from "@/lib/services/interviewChatService";
+import { GitHubImportService } from "@/lib/services/githubImportService";
 import type { LlmProvider } from "@/lib/ai/providerInterface";
 import type { BankEntry } from "@/types/bank";
 
@@ -243,5 +244,71 @@ describe("Second-Person AI Role-Fit Personalization & Active Interview Chat", ()
     expect(aiTurn.message).toContain("You gave a strong explanation");
     expect(aiTurn.evaluation?.scoreOutOf10).toBe(8);
     expect(aiTurn.nextQuestion.question).toContain("Redis distributed locks");
+  });
+
+  it("strips duplicate embedded questions from message and grounds prompts cleanly in attached README / repo notes", async () => {
+    expect(GitHubImportService.parseGitHubRepoSlug("https://github.com/abhishek/ideos.git")).toEqual({
+      owner: "abhishek",
+      repo: "ideos",
+    });
+    expect(GitHubImportService.parseGitHubRepoSlug("abhishek/nyaaya-ai")).toEqual({
+      owner: "abhishek",
+      repo: "nyaaya-ai",
+    });
+    expect(GitHubImportService.parseGitHubRepoSlug("http://169.254.169.254/latest/meta-data")).toBeNull();
+
+    let capturedPayload: any = null;
+    let capturedPrompt = "";
+    const capturingProvider: LlmProvider = {
+      name: "groq",
+      async generateStructured(input) {
+        capturedPayload = input.userPayload;
+        capturedPrompt = input.systemPrompt;
+        return {
+          model: "qwen/qwen3.8-27b",
+          data: {
+            headline: "Deep Context · ideOS",
+            message:
+              "Good context loaded. How did you handle JSON-RPC stdio buffering across IDEs?",
+            evaluation: null,
+            nextQuestion: {
+              question: "Walk through how your SQLite WAL transaction wrapper prevents write lock contention in ideOS.",
+              topic: "SQLite WAL",
+              whyAsked: "Verifies real persistence internals from README.",
+              hint: "Reference your lock retry backoff and checkpoint threshold.",
+            },
+            talkingPoints: ["README Excerpt", "SQLite WAL"],
+            suggestedReplies: ["Show me a model STAR answer"],
+          } as any,
+        };
+      },
+    };
+
+    const withContextReply = await InterviewChatService.respond({
+      entries: SAMPLE_ENTRIES,
+      action: "kickoff",
+      mode: "system_design",
+      focusEntryId: "proj_ideos",
+      attachedContext: "GitHub Repository: abhishek/ideos\nREADME Excerpt: Uses SQLite WAL mode with MCP stdio JSON-RPC framing.",
+      providerOverride: capturingProvider,
+    });
+
+    expect(capturedPrompt).toContain("DEEP PROJECT CONTEXT ATTACHED");
+    expect(capturedPayload.attachedProjectImplementationContext).toContain("SQLite WAL mode");
+    expect(withContextReply.message).toBe("Good context loaded.");
+    expect(withContextReply.message).not.toContain("?");
+    expect(withContextReply.nextQuestion.question).toContain("SQLite WAL");
+
+    // Without attached context, prompt must instruct honest bullet-only discovery rather than fabricating code details
+    await InterviewChatService.respond({
+      entries: SAMPLE_ENTRIES,
+      action: "kickoff",
+      mode: "mock_griller",
+      focusEntryId: "proj_ideos",
+      attachedContext: null,
+      providerOverride: capturingProvider,
+    });
+    expect(capturedPrompt).toContain("HONEST GROUNDING WHEN ONLY RESUME BULLETS EXIST");
+    expect(capturedPayload.attachedProjectImplementationContext).toBeNull();
   });
 });

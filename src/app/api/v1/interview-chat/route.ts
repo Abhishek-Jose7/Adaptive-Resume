@@ -14,6 +14,7 @@ const ChatRequestSchema = z.object({
   focusEntryId: z.string().max(128).nullable().optional(),
   jobId: z.string().max(128).nullable().optional(),
   customJdText: z.string().max(8000).nullable().optional(),
+  attachedContext: z.string().max(10000).nullable().optional(),
   userMessage: z.string().max(4000).optional(),
   history: z
     .array(
@@ -104,6 +105,7 @@ export async function POST(req: NextRequest) {
       mode: parsed.mode,
       focusEntryId: parsed.focusEntryId || null,
       targetJdText,
+      attachedContext: parsed.attachedContext || null,
       userMessage: parsed.userMessage,
       history: parsed.history,
     });
