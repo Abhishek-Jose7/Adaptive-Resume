@@ -15,14 +15,14 @@ export async function GET(
   const { id: resumeId } = await params;
 
   try {
-    const docxBlob = await ResumeService.exportDocx(userId, resumeId);
+    const { blob: docxBlob, filename } = await ResumeService.exportDocxWithFilename(userId, resumeId);
     const arrayBuffer = await docxBlob.arrayBuffer();
 
     return new NextResponse(arrayBuffer, {
       status: 200,
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "Content-Disposition": `attachment; filename="resume_${resumeId}.docx"`,
+        "Content-Disposition": `attachment; filename="${filename}"`,
       },
     });
   } catch (err: any) {

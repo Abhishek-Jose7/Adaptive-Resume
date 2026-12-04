@@ -221,7 +221,7 @@ export function budgetResumeForOnePageA4(
   if (!preserveManualOrder && (jdKeywords.length > 0 || rawProjects.some((r) => r.hasConfidenceRank))) {
     rawProjects.sort((a, b) => b.score - a.score || a.idx - b.idx);
   }
-  let projects: ResumeProject[] = rawProjects.slice(0, 3).map((r) => r.proj);
+  let projects: ResumeProject[] = rawProjects.slice(0, isDenseTemplate ? 4 : 3).map((r) => r.proj);
 
   const awards: ResumeCertification[] = consolidateAwardsForDisplay(
     (ordered.awards || []).map((a) => ({
@@ -329,7 +329,10 @@ export function budgetResumeForOnePageA4(
     );
   }
 
-  // Pass 6: Only if 3+ projects still overflow A4, keep the top 2 most role-relevant / confident projects
+  // Pass 6: Only if 3+ projects still overflow A4, keep the top 3 or 2 most role-relevant / confident projects
+  if (estimateA4DensityUnits(makeCandidate()) > targetUnits && projects.length > 3) {
+    projects = projects.slice(0, 3);
+  }
   if (estimateA4DensityUnits(makeCandidate()) > targetUnits && projects.length > 2) {
     projects = projects.slice(0, 2);
   }

@@ -15,12 +15,12 @@ export async function GET(
   const { id: resumeId } = await params;
 
   try {
-    const textContent = await ResumeService.exportPlainText(userId, resumeId);
+    const { text: textContent, filename } = await ResumeService.exportPlainTextWithFilename(userId, resumeId);
     return new NextResponse(textContent, {
       status: 200,
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        "Content-Disposition": `attachment; filename="resume_${resumeId}.txt"`,
+        "Content-Disposition": `attachment; filename="${filename}"`,
       },
     });
   } catch (err: any) {

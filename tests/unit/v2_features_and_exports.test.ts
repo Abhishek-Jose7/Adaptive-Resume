@@ -775,12 +775,17 @@ describe("Export Parity, Vault Sync, Interview Prep & Portfolio Analytics", () =
       ...reordered,
       template: { id: "dense-single-page", version: "1.0", theme: {} },
     };
+    // Short/moderate dense-single-page docs keep readable typography instead of hard-forcing Step 8 shrink
     const denseStep = AutoFitLadder.recommendedStepForOnePage(denseDoc);
-    expect(denseStep).toBe(8);
-    const denseFit = AutoFitLadder.evaluateFit(denseDoc, denseStep);
-    expect(denseFit.fontSizePt).toBe(8.5);
-    expect(denseFit.lineHeight).toBe(1.14);
-    expect(denseFit.marginInches).toBe(0.34);
+    expect(denseStep).toBeLessThanOrEqual(4);
+    const recommendedFit = AutoFitLadder.evaluateFit(denseDoc, denseStep);
+    expect(recommendedFit.fontSizePt).toBeGreaterThanOrEqual(9.5);
+
+    // Step 8 compact floor remains available explicitly for 4,300+ char resumes
+    const step8Fit = AutoFitLadder.evaluateFit(denseDoc, 8);
+    expect(step8Fit.fontSizePt).toBe(8.5);
+    expect(step8Fit.lineHeight).toBe(1.14);
+    expect(step8Fit.marginInches).toBe(0.34);
   });
 
   it("suggests missing technical and soft skills from uploaded JD grouped for Career Vault addition", () => {

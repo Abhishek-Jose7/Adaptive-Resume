@@ -44,9 +44,6 @@ export class AutoFitLadder {
    */
   static recommendedStepForOnePage(doc: ResumeDoc): number {
     const tid = doc.template?.id || "classic-ats";
-    if (tid === "dense-single-page") {
-      return 8;
-    }
     const baseChars = this.calculateTotalChars(doc);
     // Wider/2-column templates wrap slightly taller per character, so nudge effective density up gently.
     const layoutWeight =
@@ -56,16 +53,49 @@ export class AutoFitLadder {
           ? 1.14
           : tid === "modern-ats"
             ? 1.08
-            : 1.0;
+            : tid === "dense-single-page"
+              ? 1.04
+              : 1.0;
     const totalChars = Math.round(baseChars * layoutWeight);
     if (totalChars <= 2000) return 1;
     if (totalChars <= 2400) return 2;
     if (totalChars <= 2800) return 3;
     if (totalChars <= 3200) return 4;
     if (totalChars <= 3600) return 5;
-    if (totalChars <= 3900) return 6;
-    if (totalChars <= 4200) return 7;
+    if (totalChars <= 3950) return 6;
+    if (totalChars <= 4300) return 7;
     return 8;
+  }
+
+  /**
+   * Computes gently expanded typography and spacing when a 1-page resume leaves >12% blank space
+   * at the bottom of an A4/Letter sheet, while preventing overflow.
+   */
+  static computeExpandedParams(
+    current: {
+      fontSizePt: number;
+      lineHeight: number;
+      sectionGapRem: number;
+      marginInches: number;
+    },
+    measuredHeightPx: number,
+    targetHeightPx: number
+  ): {
+    fontSizePt: number;
+    lineHeight: number;
+    sectionGapRem: number;
+    marginInches: number;
+  } {
+    if (measuredHeightPx >= targetHeightPx * 0.88 || measuredHeightPx <= 120) {
+      return current;
+    }
+    const headroomRatio = Math.min(1.22, (targetHeightPx * 0.94) / measuredHeightPx);
+    return {
+      fontSizePt: Math.min(10.6, Number((current.fontSizePt * Math.pow(headroomRatio, 0.32)).toFixed(2))),
+      lineHeight: Math.min(1.36, Number((current.lineHeight * Math.pow(headroomRatio, 0.4)).toFixed(3))),
+      sectionGapRem: Math.min(0.88, Number((current.sectionGapRem * Math.pow(headroomRatio, 0.85)).toFixed(3))),
+      marginInches: current.marginInches,
+    };
   }
 
   /**

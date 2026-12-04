@@ -20,10 +20,10 @@ function isPipeTechLine(text: string): boolean {
  */
 export function DenseSinglePageTemplate({
   doc,
-  fontSizePt = 8.6,
-  lineHeight = 1.15,
-  sectionGapRem = 0.38,
-  marginInches = 0.34,
+  fontSizePt = 9.6,
+  lineHeight = 1.24,
+  sectionGapRem = 0.56,
+  marginInches = 0.4,
   onElementClick,
   readOnly = false,
 }: TemplateProps) {
@@ -31,10 +31,10 @@ export function DenseSinglePageTemplate({
   const pageWidthPx = isA4 ? 794 : 816;
   const pageHeightPx = isA4 ? 1123 : 1056;
 
-  const effectiveFontPt = Math.min(fontSizePt, 9.0);
-  const effectiveLineHeight = Math.min(lineHeight, 1.18);
-  const effectiveGapRem = Math.min(sectionGapRem, 0.45);
-  const effectiveMarginIn = Math.min(marginInches, 0.38);
+  const effectiveFontPt = Math.min(fontSizePt, 10.6);
+  const effectiveLineHeight = Math.min(lineHeight, 1.34);
+  const effectiveGapRem = Math.min(sectionGapRem, 0.78);
+  const effectiveMarginIn = Math.min(marginInches, 0.48);
 
   const handleClick = (section: string, id?: string) => {
     if (!readOnly && onElementClick) {
@@ -82,14 +82,14 @@ export function DenseSinglePageTemplate({
                 grouped.length > 1 || (grouped.length === 1 && Boolean(grouped[0].category));
               if (hasCategories) {
                 return (
-                  <div className="mt-0.5 space-y-[1px] text-gray-900" style={{ fontSize: "0.97em" }}>
+                  <ul className="list-disc pl-3.5 mt-0.5 space-y-[2px] text-gray-900" style={{ fontSize: "0.97em" }}>
                     {grouped.map((g, idx) => (
-                      <div key={idx}>
-                        <span className="font-bold text-gray-950">{g.category}: </span>
+                      <li key={idx}>
+                        {g.category && <span className="font-bold text-gray-950">{g.category}: </span>}
                         <span>{g.items.join(", ")}</span>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 );
               }
               return (

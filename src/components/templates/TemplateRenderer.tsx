@@ -122,6 +122,27 @@ export function TemplateRenderer({
     }
 
     const scaledHeight = Math.ceil(rawHeight * activeAdjustment.fitZoom);
+    if (scaledHeight < pageHeightPx * 0.87 && activeAdjustment.stage === 0) {
+      const expanded = AutoFitLadder.computeExpandedParams(
+        { fontSizePt, lineHeight, sectionGapRem, marginInches },
+        rawHeight,
+        pageHeightPx
+      );
+      const changed =
+        expanded.fontSizePt > fontSizePt + 0.05 ||
+        expanded.lineHeight > lineHeight + 0.01 ||
+        expanded.sectionGapRem > sectionGapRem + 0.01;
+      if (changed) {
+        setAdjustment({
+          key: renderKey,
+          ...expanded,
+          fitZoom: 1,
+          stage: 1,
+        });
+        return;
+      }
+    }
+
     if (scaledHeight <= pageHeightPx + 2) {
       onFitMeasured?.({
         naturalHeightPx: rawHeight,

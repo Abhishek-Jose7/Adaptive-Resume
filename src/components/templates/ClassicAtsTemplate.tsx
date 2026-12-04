@@ -77,14 +77,14 @@ export function ClassicAtsTemplate({
                 grouped.length > 1 || (grouped.length === 1 && Boolean(grouped[0].category));
               if (hasCategories) {
                 return (
-                  <div className="space-y-0.5 mt-1 text-gray-800" style={{ fontSize: "0.94em" }}>
+                  <ul className="list-disc pl-4 space-y-0.5 mt-1 text-gray-800" style={{ fontSize: "0.95em" }}>
                     {grouped.map((g, idx) => (
-                      <div key={idx}>
-                        <span className="font-bold text-gray-900">{g.category}: </span>
+                      <li key={idx}>
+                        {g.category && <span className="font-bold text-gray-950">{g.category}: </span>}
                         <span>{g.items.join(", ")}</span>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 );
               }
               return (

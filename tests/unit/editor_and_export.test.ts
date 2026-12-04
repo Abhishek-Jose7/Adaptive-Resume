@@ -4,7 +4,12 @@ import { AtsLinter } from "@/lib/editor/atsLinter";
 import { AutoFitLadder, getPageDimensions } from "@/lib/editor/autoFitLadder";
 import { PlainTextSerializer } from "@/lib/export/plainTextSerializer";
 import { DocxGenerator } from "@/lib/export/docxGenerator";
-import { generateResumePdfBlob } from "@/lib/export/pdfGenerator";
+import {
+  buildResumeExportFilename,
+  buildResumePdfFilename,
+  generateResumePdfBlob,
+  renderResumePdfWithMetrics,
+} from "@/lib/export/pdfGenerator";
 import { ResumeDoc } from "@/types/resume";
 
 describe("Milestone M4: Resume Editor, Templates & Export Verification", () => {
@@ -227,6 +232,155 @@ describe("Milestone M4: Resume Editor, Templates & Export Verification", () => {
       const pdfBlob = generateResumePdfBlob(a4Doc);
       expect(pdfBlob).toBeDefined();
       expect(pdfBlob.size).toBeGreaterThan(1000);
+    });
+
+    it("fills full A4 height with readable typography (no bottom void or micro-font collapse) across dense resumes", async () => {
+      const richDenseDoc: ResumeDoc = {
+        schemaVersion: 1,
+        documentId: "res_dense_fill",
+        versionId: "ver_dense_fill",
+        profile: {
+          name: "Abhishek Jose",
+          fullName: "Abhishek Jose",
+          headline: "Third-year Computer Engineering student",
+          summary:
+            "Third-year Computer Engineering student who likes building things that actually get used. Worked across full-stack development, AI/ML, GenAI, and backend systems, from building products independently to developing technology for college events and hackathons.",
+          email: "abhishekjose780@gmail.com",
+          phone: "7738969557",
+          location: "Navi Mumbai",
+          links: [
+            { label: "GitHub", url: "https://github.com/abhishek" },
+            { label: "LinkedIn", url: "https://linkedin.com/in/abhishek" },
+          ],
+        },
+        sections: [],
+        template: { id: "dense-single-page", version: "1.0", theme: {} },
+        page: { size: "A4", targetPages: 1 },
+        metadata: { createdAt: "2026-12-01T00:00:00.000Z" },
+        skills: [
+          { name: "Python", category: "Languages" },
+          { name: "TypeScript", category: "Languages" },
+          { name: "SQL", category: "Languages" },
+          { name: "Cloudflare Workers", category: "Cloud & Deployment" },
+          { name: "Docker", category: "Cloud & Deployment" },
+          { name: "PostgreSQL", category: "Databases & Tools" },
+          { name: "Redis", category: "Databases & Tools" },
+          { name: "LLMs", category: "AI & GenAI" },
+          { name: "RAG", category: "AI & GenAI" },
+          { name: "AI Agents", category: "AI & GenAI" },
+          { name: "Next.js", category: "Web & Backend" },
+          { name: "FastAPI", category: "Web & Backend" },
+        ],
+        experience: [
+          {
+            id: "e1",
+            company: "FRCRCE Bandra",
+            position: "Technical Intern",
+            startDate: "2026-07-01",
+            isCurrent: true,
+            bullets: [
+              { id: "b1", text: "Engineered an edge-native curriculum management platform for authoring, versioning, and automated PDF generation.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "b2", text: "Built a serverless platform using Next.js, Cloudflare Workers, D1, R2, Queues, and headless Chromium.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+            ],
+          },
+          {
+            id: "e2",
+            company: "GDG CRCE",
+            position: "Technical Lead",
+            startDate: "2026-05-01",
+            isCurrent: true,
+            bullets: [
+              { id: "b3", text: "Optimized backend throughput by implementing Redis distributed locks and PostgreSQL pooling at <500ms p95 latency.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "b4", text: "Architected end-to-end hackathon infrastructure for 259 online and 52 offline finalist teams with sub-second lock-in.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "b5", text: "Coordinated registration and operations for Bit n Build supporting 1,500+ participants and 680+ teams.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+            ],
+          },
+          {
+            id: "e3",
+            company: "GDSC CRCE",
+            position: "Technical Associate",
+            startDate: "2025-06-01",
+            endDate: "2026-05-01",
+            bullets: [
+              { id: "b6", text: "Organised Bit n Build, coordinating teams, college outreach, and 1000+ participants across colleges.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "b7", text: "Built event infrastructure using Next.js + Prisma, including the council website and startup launchpad portal.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+            ],
+          },
+        ],
+        projects: [
+          {
+            id: "p1",
+            name: "ideOS — Cross-IDE Development Continuity Layer",
+            bullets: [
+              { id: "p1s", text: "Node.js | SQLite | MCP | Cloudflare Workers", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "p1b1", text: "Published ideos-cli on npm driving 1,200+ downloads with cross-platform CI testing.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "p1b2", text: "Architected an Anthropic MCP server over stdio JSON-RPC 2.0 across 13+ AI IDEs.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+            ],
+          },
+          {
+            id: "p2",
+            name: "Nyaaya AI — Legal Awareness Platform",
+            bullets: [
+              { id: "p2s", text: "Next.js | Groq | RAG | Embeddings | NLP", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "p2b1", text: "Built an AI-powered platform converting complex legal information into scenario-based plain guidance.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "p2b2", text: "Implemented LLM-powered retrieval and NLP workflows for grounded legal Q&A.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+            ],
+          },
+          {
+            id: "p3",
+            name: "Hangout — Group Itinerary Planner",
+            bullets: [
+              { id: "p3s", text: "Next.js | Cloudflare D1 | Groq | Python", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "p3b1", text: "Built a collaborative planner computing feasible multi-location trips under budget constraints.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+            ],
+          },
+        ],
+        education: [
+          { id: "edu1", institution: "Fr. Conceicao Rodrigues College of Engineering", degree: "B.E. in Computer Engineering", startDate: "", endDate: "2028-05-28" },
+        ],
+        awards: [{ id: "aw1", name: "2x Hackathon Winner — Pixels Sies, PKP Hacks", issuer: "" }],
+        certifications: [{ id: "c1", name: "Supervised ML: Regression & Classification", issuer: "Coursera" }],
+      };
+
+      const renderResult = renderResumePdfWithMetrics(richDenseDoc);
+      expect(renderResult.overflowed).toBe(false);
+      expect(renderResult.usedPreset.basePt).toBeGreaterThanOrEqual(9.0);
+      expect(renderResult.fillRatio).toBeGreaterThanOrEqual(0.84);
+      expect(renderResult.fillRatio).toBeLessThanOrEqual(0.985);
+
+      const recommendedDenseStep = AutoFitLadder.recommendedStepForOnePage(richDenseDoc);
+      expect(recommendedDenseStep).toBeLessThan(8);
+
+      const expandedShort = AutoFitLadder.computeExpandedParams(
+        { fontSizePt: 9.5, lineHeight: 1.2, sectionGapRem: 0.5, marginInches: 0.42 },
+        760,
+        1123
+      );
+      expect(expandedShort.fontSizePt).toBeGreaterThan(9.5);
+      expect(expandedShort.lineHeight).toBeGreaterThan(1.2);
+      expect(expandedShort.sectionGapRem).toBeGreaterThan(0.5);
+
+      // Verify Bold Helvetica/Times Helvetica-Bold font switching is emitted for bold skill group headers
+      const pdfBytes = Buffer.from(await renderResult.blob.arrayBuffer()).toString("latin1");
+      expect(pdfBytes).toContain("Times-Bold");
+      expect(pdfBytes).toContain("Languages:");
+      expect(pdfBytes).toContain("AI & GenAI:");
+
+      // Verify downloaded PDF/DOCX/TXT filenames stay short & clean (never massive prose sentences)
+      expect(buildResumePdfFilename(richDenseDoc, { resumeTitle: "Tailored resume" })).toBe(
+        "Abhishek_Resume.pdf"
+      );
+      expect(
+        buildResumePdfFilename(richDenseDoc, {
+          resumeTitle:
+            "Forward Deployed Engineer Intern at Lunar Applied AI Lab working on manufacturing data pipelines in Gurgaon",
+        })
+      ).toBe("Abhishek_Forward_Deployed_Engineer.pdf");
+      expect(
+        buildResumeExportFilename(richDenseDoc, "docx", {
+          resumeTitle: "Minimum qualifications: Currently enrolled in a computer engineering program",
+        })
+      ).toBe("Abhishek_Resume.docx");
     });
   });
 

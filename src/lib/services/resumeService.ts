@@ -14,6 +14,7 @@ import { ResumeDoc } from "@/types/resume";
 import { createHash } from "crypto";
 import { PlainTextSerializer } from "../export/plainTextSerializer";
 import { DocxGenerator } from "../export/docxGenerator";
+import { buildResumeExportFilename } from "../export/pdfGenerator";
 import { UsageLimitService } from "./usageLimitService";
 import { SettingsService } from "./settingsService";
 import { BulletRetriever } from "../tailoring/bulletRetriever";
@@ -288,7 +289,7 @@ export class ResumeService {
           jdKeywords,
           jdTitle,
           confidenceRank: typeof e.sortOrder === "number" ? e.sortOrder : idx,
-          maxBullets: 2,
+          maxBullets: idx <= 1 ? 3 : 2,
         });
 
         return {
@@ -588,6 +589,14 @@ export class ResumeService {
    * Generates plaintext for export with atomic quota checks and tracking
    */
   static async exportPlainText(userId: string, resumeId: string): Promise<string> {
+    const { text } = await this.exportPlainTextWithFilename(userId, resumeId);
+    return text;
+  }
+
+  static async exportPlainTextWithFilename(
+    userId: string,
+    resumeId: string
+  ): Promise<{ text: string; filename: string }> {
     const quota = await UsageLimitService.checkAndConsumeExportQuota(userId);
     if (!quota.allowed) {
       throw new Error("Monthly export limit reached (20 exports/month). Free tier quota resets next month.");
@@ -599,7 +608,8 @@ export class ResumeService {
 
       const doc = resume.latestVersion.resumeDocJson as unknown as ResumeDoc;
       const text = PlainTextSerializer.serialize(doc);
-      return text;
+      const filename = buildResumeExportFilename(doc, "txt", { resumeTitle: resume.document?.title });
+      return { text, filename };
     } catch (err) {
       await UsageLimitService.refundExportQuota(userId);
       throw err;
@@ -610,6 +620,14 @@ export class ResumeService {
    * Generates DOCX blob for export with atomic quota checks and tracking
    */
   static async exportDocx(userId: string, resumeId: string): Promise<Blob> {
+    const { blob } = await this.exportDocxWithFilename(userId, resumeId);
+    return blob;
+  }
+
+  static async exportDocxWithFilename(
+    userId: string,
+    resumeId: string
+  ): Promise<{ blob: Blob; filename: string }> {
     const quota = await UsageLimitService.checkAndConsumeExportQuota(userId);
     if (!quota.allowed) {
       throw new Error("Monthly export limit reached (20 exports/month). Free tier quota resets next month.");
@@ -621,7 +639,8 @@ export class ResumeService {
 
       const doc = resume.latestVersion.resumeDocJson as unknown as ResumeDoc;
       const blob = await DocxGenerator.generateDocxBlob(doc);
-      return blob;
+      const filename = buildResumeExportFilename(doc, "docx", { resumeTitle: resume.document?.title });
+      return { blob, filename };
     } catch (err) {
       await UsageLimitService.refundExportQuota(userId);
       throw err;
