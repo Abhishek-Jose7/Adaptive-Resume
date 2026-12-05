@@ -2,7 +2,7 @@
 
 import React from "react";
 import { ResumeDoc } from "@/types/resume";
-import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 
 export interface TemplateProps {
@@ -124,9 +124,9 @@ export function ClassicAtsTemplate({
                       <span>{exp.company}</span>
                       {exp.location && <span className="shrink-0 ml-2">{exp.location}</span>}
                     </div>
-                    {exp.bullets && exp.bullets.length > 0 && (
+                    {sanitizeBullets(exp.bullets).length > 0 && (
                       <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.94em" }}>
-                        {exp.bullets.map((b) => (
+                        {sanitizeBullets(exp.bullets).map((b) => (
                           <li key={b.id}>
                             {b.text}
                           </li>
@@ -149,12 +149,13 @@ export function ClassicAtsTemplate({
             </h2>
             <div className="space-y-1 mt-1">
               {doc.projects.map((proj) => {
-                const firstBullet = proj.bullets?.[0]?.text || "";
+                const cleanProjBullets = sanitizeBullets(proj.bullets);
+                const firstBullet = cleanProjBullets[0]?.text || "";
                 const hasStackBullet = isPipeTechLine(firstBullet);
                 const stackLine = hasStackBullet
                   ? firstBullet.replace(/\.$/, "")
                   : shortenProjectDescription(proj.description) || proj.role || "";
-                const displayBullets = hasStackBullet ? proj.bullets.slice(1) : proj.bullets || [];
+                const displayBullets = hasStackBullet ? cleanProjBullets.slice(1) : cleanProjBullets;
 
                 return (
                   <div

@@ -85,3 +85,30 @@ export function getGroupedSkills(
 
   return Object.entries(groups).map(([category, items]) => ({ category, items }));
 }
+
+/**
+ * Collapses embedded/trailing newlines and repeated whitespace into single spaces and trims ends.
+ * Prevents multi-line bullet gaps across HTML templates and PDF line wrappers.
+ */
+export function cleanBulletText(text?: string | null): string {
+  return (text || "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Strips newline characters from live textarea input while keeping mid-sentence spacing intact.
+ */
+export function collapseBulletNewlines(text: string): string {
+  return text.replace(/[\r\n]+/g, " ");
+}
+
+/**
+ * Normalizes bullet text and strips empty/whitespace-only entries before rendering or exporting.
+ */
+export function sanitizeBullets<T extends { text: string }>(bullets?: T[] | null): T[] {
+  return (bullets || [])
+    .map((b) => ({
+      ...b,
+      text: cleanBulletText(b.text),
+    }))
+    .filter((b) => b.text.length > 0);
+}

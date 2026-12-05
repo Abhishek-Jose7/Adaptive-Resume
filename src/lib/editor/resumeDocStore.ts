@@ -8,6 +8,31 @@ import {
   ResumeCertification,
   ResumeBullet,
 } from "@/types/resume";
+import { collapseBulletNewlines } from "@/lib/utils/projectUtils";
+
+function normalizeDocBulletNewlines(doc: ResumeDoc): ResumeDoc {
+  return {
+    ...doc,
+    experience: doc.experience
+      ? doc.experience.map((e) => ({
+          ...e,
+          bullets: (e.bullets || []).map((b) => ({
+            ...b,
+            text: collapseBulletNewlines(b.text || ""),
+          })),
+        }))
+      : doc.experience,
+    projects: doc.projects
+      ? doc.projects.map((p) => ({
+          ...p,
+          bullets: (p.bullets || []).map((b) => ({
+            ...b,
+            text: collapseBulletNewlines(b.text || ""),
+          })),
+        }))
+      : doc.projects,
+  };
+}
 
 export interface EditorState {
   doc: ResumeDoc;
@@ -27,7 +52,7 @@ export class ResumeDocStore {
 
   constructor(initialDoc: ResumeDoc) {
     this.state = {
-      doc: initialDoc,
+      doc: normalizeDocBulletNewlines(initialDoc),
       past: [],
       future: [],
       isDirty: false,
@@ -65,7 +90,7 @@ export class ResumeDocStore {
   setDocument(doc: ResumeDoc) {
     this.state = {
       ...this.state,
-      doc,
+      doc: normalizeDocBulletNewlines(doc),
       past: [],
       future: [],
       isDirty: false,
@@ -74,7 +99,7 @@ export class ResumeDocStore {
   }
 
   applyDocumentUpdate(doc: ResumeDoc) {
-    this.pushState(doc);
+    this.pushState(normalizeDocBulletNewlines(doc));
   }
 
   setActiveLocation(section: string, itemId: string | null = null) {
@@ -186,13 +211,17 @@ export class ResumeDocStore {
   }
 
   addExperienceBullet(expId: string, bullet: ResumeBullet) {
+    const cleanBullet: ResumeBullet = {
+      ...bullet,
+      text: collapseBulletNewlines(bullet.text || ""),
+    };
     const newDoc: ResumeDoc = {
       ...this.state.doc,
       experience: (this.state.doc.experience || []).map((e) => {
         if (e.id === expId) {
           return {
             ...e,
-            bullets: [...e.bullets, bullet],
+            bullets: [...e.bullets, cleanBullet],
           };
         }
         return e;
@@ -202,6 +231,7 @@ export class ResumeDocStore {
   }
 
   updateExperienceBullet(expId: string, bulletId: string, newText: string) {
+    const cleanText = collapseBulletNewlines(newText);
     const newDoc: ResumeDoc = {
       ...this.state.doc,
       experience: (this.state.doc.experience || []).map((e) => {
@@ -209,7 +239,7 @@ export class ResumeDocStore {
           return {
             ...e,
             bullets: e.bullets.map((b) =>
-              b.id === bulletId ? { ...b, text: newText } : b
+              b.id === bulletId ? { ...b, text: cleanText } : b
             ),
           };
         }
@@ -287,9 +317,16 @@ export class ResumeDocStore {
 
   // Project Actions
   addProject(proj: ResumeProject) {
+    const cleanProj: ResumeProject = {
+      ...proj,
+      bullets: (proj.bullets || []).map((b) => ({
+        ...b,
+        text: collapseBulletNewlines(b.text || ""),
+      })),
+    };
     const newDoc: ResumeDoc = {
       ...this.state.doc,
-      projects: [...(this.state.doc.projects || []), proj],
+      projects: [...(this.state.doc.projects || []), cleanProj],
     };
     this.pushState(newDoc);
   }
@@ -314,13 +351,17 @@ export class ResumeDocStore {
 
   // Project Bullet Actions
   addProjectBullet(projId: string, bullet: ResumeBullet) {
+    const cleanBullet: ResumeBullet = {
+      ...bullet,
+      text: collapseBulletNewlines(bullet.text || ""),
+    };
     const newDoc: ResumeDoc = {
       ...this.state.doc,
       projects: (this.state.doc.projects || []).map((p) => {
         if (p.id === projId) {
           return {
             ...p,
-            bullets: [...p.bullets, bullet],
+            bullets: [...p.bullets, cleanBullet],
           };
         }
         return p;
@@ -330,6 +371,7 @@ export class ResumeDocStore {
   }
 
   updateProjectBullet(projId: string, bulletId: string, newText: string) {
+    const cleanText = collapseBulletNewlines(newText);
     const newDoc: ResumeDoc = {
       ...this.state.doc,
       projects: (this.state.doc.projects || []).map((p) => {
@@ -337,7 +379,7 @@ export class ResumeDocStore {
           return {
             ...p,
             bullets: p.bullets.map((b) =>
-              b.id === bulletId ? { ...b, text: newText } : b
+              b.id === bulletId ? { ...b, text: cleanText } : b
             ),
           };
         }

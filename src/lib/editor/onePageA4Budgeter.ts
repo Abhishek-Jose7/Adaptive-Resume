@@ -139,6 +139,12 @@ export function estimateA4DensityUnits(doc: ResumeDoc): number {
 const DEFAULT_TARGET_A4_UNITS = 3250;
 const DENSE_TARGET_A4_UNITS = 4250;
 
+export function getA4TargetUnits(doc: Pick<ResumeDoc, "template">): number {
+  return doc.template?.id === "dense-single-page"
+    ? DENSE_TARGET_A4_UNITS
+    : DEFAULT_TARGET_A4_UNITS;
+}
+
 /**
  * Shapes a generated/edited ResumeDoc to fit comfortably on a single A4 page (`210mm x 297mm`)
  * while utilizing full page space without leaving large bottom gaps:
@@ -151,7 +157,7 @@ export function budgetResumeForOnePageA4(
   options?: { jdKeywords?: string[]; preserveOrder?: boolean }
 ): ResumeDoc {
   const isDenseTemplate = inputDoc.template?.id === "dense-single-page";
-  const targetUnits = isDenseTemplate ? DENSE_TARGET_A4_UNITS : DEFAULT_TARGET_A4_UNITS;
+  const targetUnits = getA4TargetUnits(inputDoc);
   const preserveManualOrder =
     Boolean(options?.preserveOrder) || Boolean(inputDoc.metadata?.preserveManualOrder);
 

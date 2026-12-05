@@ -21,7 +21,18 @@ import {
   ArrowDown,
   Eye,
   EyeOff,
+  Sparkles,
+  Check,
+  X,
 } from "lucide-react";
+import { BankEntry } from "@/types/bank";
+import { fetchBankEntriesCached, getCachedVaultSnapshot } from "@/lib/cache/vaultClientCache";
+import { isPipeTechStackLine } from "@/lib/tailoring/projectAngleSelector";
+import {
+  findMatchingProjectInDoc,
+  insertFittedProjectIntoDoc,
+} from "@/lib/tailoring/vaultProjectBuilder";
+import { cleanBulletText, collapseBulletNewlines } from "@/lib/utils/projectUtils";
 
 interface Props {
   store: ResumeDocStore;
@@ -34,6 +45,36 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
   const [activeTab, setActiveTab] = useState<string>(editorState.activeSection || "profile");
   const [showSectionModal, setShowSectionModal] = useState<boolean>(false);
   const [provenanceData, setProvenanceData] = useState<ResumeProvenancePayload | null>(null);
+  const [showVaultPicker, setShowVaultPicker] = useState<boolean>(false);
+  const [vaultProjects, setVaultProjects] = useState<BankEntry[]>(() =>
+    (getCachedVaultSnapshot()?.items || []).filter((e) => e.entryType === "project")
+  );
+  const [vaultLoading, setVaultLoading] = useState<boolean>(false);
+  const [vaultError, setVaultError] = useState<string | null>(null);
+
+  const loadVaultProjects = useCallback(async (force = false) => {
+    const cached = getCachedVaultSnapshot();
+    if (!force && cached?.items?.length) {
+      setVaultProjects(cached.items.filter((e) => e.entryType === "project"));
+      return;
+    }
+    setVaultLoading(true);
+    setVaultError(null);
+    try {
+      const snapshot = await fetchBankEntriesCached({ forceRefresh: force });
+      setVaultProjects((snapshot?.items || []).filter((e) => e.entryType === "project"));
+    } catch {
+      setVaultError("Could not load Career Vault projects right now.");
+    } finally {
+      setVaultLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "projects" || showVaultPicker) {
+      loadVaultProjects();
+    }
+  }, [activeTab, showVaultPicker, loadVaultProjects]);
 
   const loadProvenance = useCallback(async () => {
     if (!resumeId) return;
@@ -417,7 +458,18 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
                         <textarea
                           rows={2}
                           value={b.text}
-                          onChange={(e) => store.updateExperienceBullet(exp.id, b.id, e.target.value)}
+                          onChange={(e) =>
+                            store.updateExperienceBullet(
+                              exp.id,
+                              b.id,
+                              collapseBulletNewlines(e.target.value)
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                            }
+                          }}
                           className={`flex-1 text-xs border rounded p-1.5 leading-snug ${b.pinned ? "border-marker bg-marker-soft" : ""
                             }`}
                         />
@@ -617,30 +669,188 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
             <div className="flex justify-between items-center border-b pb-2">
               <h3 className="text-sm font-bold text-ink">Key Projects</h3>
               <button
-                onClick={() =>
-                  store.addProject({
-                    id: `proj_${Date.now()}`,
-                    name: "",
-                    role: "",
-                    url: "",
-                    description: "",
-                    bullets: [
-                      {
-                        id: `b_${Date.now()}`,
-                        text: "",
-                        provenance: "manual",
-                        sourceBulletIds: [],
-                        sourceFactIds: [],
-                        validatorStatus: "not_applicable",
-                      },
-                    ],
-                  })
-                }
+                type="button"
+                onClick={() => {
+                  const nextOpen = !showVaultPicker;
+                  setShowVaultPicker(nextOpen);
+                  if (nextOpen) loadVaultProjects();
+                }}
                 className="flex items-center gap-1 text-xs px-2.5 py-1 bg-stamp text-white rounded hover:bg-stamp-dark"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Project
               </button>
             </div>
+
+            {showVaultPicker && (
+              <div className="border border-stamp/30 bg-stamp-soft/20 rounded-lg p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-ink flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-stamp" />
+                      Add Project from Career Vault (Auto-Fitted to A4)
+                    </div>
+                    <p className="text-[11px] text-graphite mt-0.5">
+                      Select a saved project to insert its stack and tailored points directly without blank gaps.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowVaultPicker(false)}
+                    className="p-1 text-graphite hover:text-ink rounded"
+                    title="Close project picker"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {vaultLoading ? (
+                  <div className="py-4 text-center text-xs text-graphite">
+                    Loading projects from Career Vault...
+                  </div>
+                ) : vaultError ? (
+                  <div className="py-2 text-xs text-alarm flex items-center justify-between gap-2">
+                    <span>{vaultError}</span>
+                    <button
+                      type="button"
+                      onClick={() => loadVaultProjects(true)}
+                      className="text-xs font-semibold underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : vaultProjects.length === 0 ? (
+                  <div className="py-2 text-xs text-graphite">
+                    No projects saved in your Career Vault yet. You can still add a custom project below.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                    {[...vaultProjects]
+                      .sort((a, b) => {
+                        const aInDraft = findMatchingProjectInDoc(doc, a) ? 1 : 0;
+                        const bInDraft = findMatchingProjectInDoc(doc, b) ? 1 : 0;
+                        if (aInDraft !== bInDraft) return aInDraft - bInDraft;
+                        return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+                      })
+                      .map((entry) => {
+                        const matchedInDraft = findMatchingProjectInDoc(doc, entry);
+                        const cleanBullets = (entry.bullets || [])
+                          .map((b) => cleanBulletText(b.text))
+                          .filter(Boolean);
+                        const stackBullet = cleanBullets.find((t) => isPipeTechStackLine(t));
+                        const pointBullets = cleanBullets.filter((t) => t !== stackBullet);
+
+                        return (
+                          <div
+                            key={entry.id}
+                            className={`border rounded-md p-2.5 bg-white flex items-start justify-between gap-3 ${
+                              matchedInDraft ? "border-rule opacity-90" : "border-rule hover:border-stamp/60"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-bold text-ink truncate">
+                                  {entry.title}
+                                </span>
+                                {matchedInDraft && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-paper border border-rule text-graphite">
+                                    <Check className="w-2.5 h-2.5 text-stamp" /> In draft
+                                  </span>
+                                )}
+                              </div>
+                              {(stackBullet || entry.organization) && (
+                                <p className="text-[11px] text-graphite truncate">
+                                  {stackBullet || entry.organization}
+                                </p>
+                              )}
+                              {pointBullets.length > 0 ? (
+                                <p className="text-[11px] text-slate-600 line-clamp-2">
+                                  {pointBullets[0]}
+                                </p>
+                              ) : entry.descriptionContext ? (
+                                <p className="text-[11px] text-slate-600 line-clamp-2">
+                                  {cleanBulletText(entry.descriptionContext)}
+                                </p>
+                              ) : null}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextDoc = insertFittedProjectIntoDoc(doc, entry, {
+                                  replaceProjectId: matchedInDraft?.id,
+                                });
+                                store.applyDocumentUpdate(nextDoc);
+                                setShowVaultPicker(false);
+                              }}
+                              className={`shrink-0 text-xs px-2.5 py-1.5 rounded font-semibold transition-colors ${
+                                matchedInDraft
+                                  ? "bg-paper border border-rule text-ink hover:bg-stamp-soft"
+                                  : "bg-stamp text-white hover:bg-stamp-dark"
+                              }`}
+                            >
+                              {matchedInDraft ? "Re-fit Points" : "Add Fitted"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+
+                <div className="pt-1 border-t border-rule/60 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      store.addProject({
+                        id: `proj_${Date.now()}`,
+                        name: "",
+                        role: "",
+                        url: "",
+                        description: "",
+                        bullets: [
+                          {
+                            id: `b_${Date.now()}`,
+                            text: "",
+                            provenance: "manual",
+                            sourceBulletIds: [],
+                            sourceFactIds: [],
+                            validatorStatus: "not_applicable",
+                          },
+                        ],
+                      });
+                      setShowVaultPicker(false);
+                    }}
+                    className="text-[11px] font-medium text-graphite hover:text-ink underline"
+                  >
+                    + Add blank custom project instead
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowVaultPicker(false)}
+                    className="text-[11px] text-graphite hover:text-ink px-2 py-0.5"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {projects.length === 0 && !showVaultPicker && (
+              <div className="border border-dashed border-rule rounded-lg p-4 text-center space-y-2 bg-paper/40">
+                <p className="text-xs text-graphite">
+                  No projects in this draft yet. Pick one from your Career Vault to insert fitted points directly.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowVaultPicker(true);
+                    loadVaultProjects();
+                  }}
+                  className="inline-flex items-center gap-1 text-xs px-3 py-1.5 bg-stamp text-white rounded hover:bg-stamp-dark font-semibold"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> Choose from Career Vault
+                </button>
+              </div>
+            )}
 
             {projects.map((proj, idx) => (
               <div key={proj.id} className="border rounded-lg p-3 space-y-2">
@@ -726,7 +936,18 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
                         <textarea
                           rows={2}
                           value={b.text}
-                          onChange={(e) => store.updateProjectBullet(proj.id, b.id, e.target.value)}
+                          onChange={(e) =>
+                            store.updateProjectBullet(
+                              proj.id,
+                              b.id,
+                              collapseBulletNewlines(e.target.value)
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                            }
+                          }}
                           className={`flex-1 text-xs border rounded p-1.5 leading-snug ${b.pinned ? "border-marker bg-marker-soft" : ""
                             }`}
                         />

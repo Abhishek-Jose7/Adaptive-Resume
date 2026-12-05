@@ -9,6 +9,7 @@ import {
   ResumeBulletDoc,
 } from "@/types/resume";
 import { consolidateAwardsForDisplay } from "@/lib/tailoring/projectAngleSelector";
+import { sanitizeBullets } from "@/lib/utils/projectUtils";
 
 export interface NormalizedCustomSection {
   id: string;
@@ -79,7 +80,10 @@ export function normalizeResumeForExport(doc: ResumeDoc): NormalizedExportResume
   let experiences: ResumeExperience[] = [];
   if (isSectionVisible(doc, ["experience"])) {
     if (doc.experience && doc.experience.length > 0) {
-      experiences = doc.experience;
+      experiences = doc.experience.map((e) => ({
+        ...e,
+        bullets: sanitizeBullets(e.bullets),
+      }));
     } else if (expSec?.items?.length) {
       experiences = expSec.items.map((it) => ({
         id: it.id,
@@ -89,7 +93,7 @@ export function normalizeResumeForExport(doc: ResumeDoc): NormalizedExportResume
         endDate: it.dates?.end || null,
         isCurrent: it.dates?.current || false,
         location: it.location,
-        bullets: toBulletDocs(it.bullets),
+        bullets: sanitizeBullets(toBulletDocs(it.bullets)),
       }));
     }
   }
@@ -137,13 +141,16 @@ export function normalizeResumeForExport(doc: ResumeDoc): NormalizedExportResume
   let projects: ResumeProject[] = [];
   if (isSectionVisible(doc, ["projects", "project"])) {
     if (doc.projects && doc.projects.length > 0) {
-      projects = doc.projects;
+      projects = doc.projects.map((p) => ({
+        ...p,
+        bullets: sanitizeBullets(p.bullets),
+      }));
     } else if (projSec?.items?.length) {
       projects = projSec.items.map((it) => ({
         id: it.id,
         name: it.title || "",
         role: it.organization || undefined,
-        bullets: toBulletDocs(it.bullets),
+        bullets: sanitizeBullets(toBulletDocs(it.bullets)),
       }));
     }
   }

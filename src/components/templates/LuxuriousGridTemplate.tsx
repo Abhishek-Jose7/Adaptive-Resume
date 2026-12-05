@@ -2,7 +2,7 @@
 
 import React from "react";
 import { TemplateProps } from "./ClassicAtsTemplate";
-import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDateRange, formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
 import { getPageDimensions } from "@/lib/editor/autoFitLadder";
 
@@ -234,11 +234,13 @@ export function LuxuriousGridTemplate({
                       </span>
                     </div>
 
-                    <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.92em" }}>
-                      {exp.bullets.map((b) => (
-                        <li key={b.id}>{b.text}</li>
-                      ))}
-                    </ul>
+                    {sanitizeBullets(exp.bullets).length > 0 && (
+                      <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.92em" }}>
+                        {sanitizeBullets(exp.bullets).map((b) => (
+                          <li key={b.id}>{b.text}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 ))}
               </div>
@@ -282,11 +284,13 @@ export function LuxuriousGridTemplate({
                         {shortenProjectDescription(proj.description) || proj.description}
                       </p>
                     )}
-                    <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.92em" }}>
-                      {proj.bullets.map((b) => (
-                        <li key={b.id}>{b.text}</li>
-                      ))}
-                    </ul>
+                    {sanitizeBullets(proj.bullets).length > 0 && (
+                      <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.92em" }}>
+                        {sanitizeBullets(proj.bullets).map((b) => (
+                          <li key={b.id}>{b.text}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 ))}
               </div>

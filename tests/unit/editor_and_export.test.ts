@@ -10,6 +10,14 @@ import {
   generateResumePdfBlob,
   renderResumePdfWithMetrics,
 } from "@/lib/export/pdfGenerator";
+import { normalizeResumeForExport } from "@/lib/export/docNormalizer";
+import {
+  buildFittedResumeProjectFromVaultEntry,
+  findMatchingProjectInDoc,
+  insertFittedProjectIntoDoc,
+} from "@/lib/tailoring/vaultProjectBuilder";
+import { estimateA4DensityUnits, getA4TargetUnits } from "@/lib/editor/onePageA4Budgeter";
+import { BankEntry } from "@/types/bank";
 import { ResumeDoc } from "@/types/resume";
 
 describe("Milestone M4: Resume Editor, Templates & Export Verification", () => {
@@ -406,6 +414,209 @@ describe("Milestone M4: Resume Editor, Templates & Export Verification", () => {
       expect(blob).toBeDefined();
       expect(blob.size).toBeGreaterThan(1000);
       expect(blob.type).toContain("wordprocessingml");
+    });
+  });
+
+  // 6. Bullet Newline Gap Fix & Career Vault Project Picker Fitting Tests
+  describe("Bullet Newline Gap Prevention & Vault Project Fitting", () => {
+    it("strips embedded/trailing newlines and blank bullets so PDF vertical height has zero blank gaps", () => {
+      const cleanDoc: ResumeDoc = {
+        ...sampleDoc,
+        projects: [
+          {
+            id: "hangout_proj",
+            name: "Hangout — Group Itinerary Planner",
+            bullets: [
+              {
+                id: "b1",
+                text: "Built a collaborative itinerary planner that uses group preferences, budgets, locations, and travel constraints to generate personalized outings.",
+                provenance: "manual",
+                sourceBulletIds: [],
+                sourceFactIds: [],
+                validatorStatus: "not_applicable",
+              },
+              {
+                id: "b2",
+                text: "Implemented itinerary optimization and constraint-based recommendation logic to generate feasible multi-location plans.",
+                provenance: "manual",
+                sourceBulletIds: [],
+                sourceFactIds: [],
+                validatorStatus: "not_applicable",
+              },
+            ],
+          },
+        ],
+      };
+
+      const dirtyDoc: ResumeDoc = {
+        ...cleanDoc,
+        projects: [
+          {
+            id: "hangout_proj",
+            name: "Hangout — Group Itinerary Planner",
+            bullets: [
+              {
+                id: "b1",
+                text: "Built a collaborative itinerary planner that uses group preferences, budgets, locations, and travel constraints to generate personalized outings.\n\n",
+                provenance: "manual",
+                sourceBulletIds: [],
+                sourceFactIds: [],
+                validatorStatus: "not_applicable",
+              },
+              {
+                id: "b_blank",
+                text: "\n   \n",
+                provenance: "manual",
+                sourceBulletIds: [],
+                sourceFactIds: [],
+                validatorStatus: "not_applicable",
+              },
+              {
+                id: "b2",
+                text: "\nImplemented itinerary optimization and constraint-based recommendation logic to generate feasible multi-location plans.\n",
+                provenance: "manual",
+                sourceBulletIds: [],
+                sourceFactIds: [],
+                validatorStatus: "not_applicable",
+              },
+            ],
+          },
+        ],
+      };
+
+      const normalized = normalizeResumeForExport(dirtyDoc);
+      expect(normalized.projects[0].bullets).toHaveLength(2);
+      expect(normalized.projects[0].bullets[0].text).not.toContain("\n");
+      expect(normalized.projects[0].bullets[1].text).not.toContain("\n");
+
+      const cleanPdf = renderResumePdfWithMetrics(cleanDoc);
+      const dirtyPdf = renderResumePdfWithMetrics(dirtyDoc);
+      expect(dirtyPdf.endY).toBeCloseTo(cleanPdf.endY, 2);
+
+      // ResumeDocStore also prevents saving newlines on edits/loads
+      const store = new ResumeDocStore(dirtyDoc);
+      expect(store.getState().doc.projects![0].bullets[0].text).not.toContain("\n");
+      store.updateProjectBullet("hangout_proj", "b2", "Line A\n\nLine B\n");
+      expect(store.getState().doc.projects![0].bullets[2].text).toBe("Line A Line B ");
+    });
+
+    it("inserts a selected Career Vault project cleanly with stack line and A4-fitted points", () => {
+      const vaultHangout: BankEntry = {
+        id: "vault_hangout",
+        userId: "u1",
+        entryType: "project",
+        title: "Hangout — Group Itinerary Planner",
+        organization: null,
+        location: null,
+        isCurrent: false,
+        descriptionContext: "Collaborative group travel planner",
+        visibility: "resume",
+        verificationStatus: "user_verified",
+        sortOrder: 2,
+        rowVersion: 1,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        bullets: [
+          {
+            id: "vb_stack",
+            userId: "u1",
+            entryId: "vault_hangout",
+            text: "Next.js | Cloudflare D1 | Groq | Python",
+            visibility: "resume",
+            verificationStatus: "user_verified",
+            usagePolicy: "eligible",
+            sortOrder: 0,
+            rowVersion: 1,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+          {
+            id: "vb_1",
+            userId: "u1",
+            entryId: "vault_hangout",
+            text: "Built a collaborative itinerary planner that uses group preferences, budgets, locations, and travel constraints.\n",
+            visibility: "resume",
+            verificationStatus: "user_verified",
+            usagePolicy: "eligible",
+            sortOrder: 1,
+            rowVersion: 1,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+          {
+            id: "vb_2",
+            userId: "u1",
+            entryId: "vault_hangout",
+            text: "Implemented itinerary optimization and constraint-based recommendation logic on Cloudflare D1.",
+            visibility: "resume",
+            verificationStatus: "user_verified",
+            usagePolicy: "eligible",
+            sortOrder: 2,
+            rowVersion: 1,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+          {
+            id: "vb_3",
+            userId: "u1",
+            entryId: "vault_hangout",
+            text: "Designed edge APIs supporting sub-200ms collaborative updates within free-tier infrastructure limits.",
+            visibility: "resume",
+            verificationStatus: "user_verified",
+            usagePolicy: "eligible",
+            sortOrder: 3,
+            rowVersion: 1,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+      };
+
+      const built = buildFittedResumeProjectFromVaultEntry(vaultHangout, {
+        jdKeywords: ["Next.js", "Cloudflare D1", "Python"],
+        maxAchievementBullets: 2,
+      });
+      expect(built.name).toBe("Hangout — Group Itinerary Planner");
+      expect(built.bullets[0].text).toBe("Next.js | Cloudflare D1 | Groq | Python");
+      expect(built.bullets).toHaveLength(3); // stack line + 2 fitted points
+      expect(built.bullets.every((b) => !b.text.includes("\n"))).toBe(true);
+
+      const baseDraft: ResumeDoc = {
+        ...sampleDoc,
+        page: { size: "A4", targetPages: 1 },
+        skills: [
+          { name: "Next.js", category: "Web" },
+          { name: "Python", category: "Languages" },
+        ],
+        projects: [
+          {
+            id: "proj_ideos",
+            name: "ideOS — Cross-IDE Continuity Layer",
+            bullets: [
+              { id: "s1", text: "Node.js | SQLite | MCP", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+              { id: "p1b", text: "Published ideos-cli on npm driving 1,200+ downloads.", provenance: "bank", sourceBulletIds: [], sourceFactIds: [], validatorStatus: "passed" },
+            ],
+          },
+        ],
+      };
+
+      expect(findMatchingProjectInDoc(baseDraft, vaultHangout)).toBeUndefined();
+
+      const nextDoc = insertFittedProjectIntoDoc(baseDraft, vaultHangout);
+      expect(nextDoc.projects).toHaveLength(2);
+      const matched = findMatchingProjectInDoc(nextDoc, vaultHangout);
+      expect(matched).toBeDefined();
+      expect(matched!.bullets[0].text).toBe("Next.js | Cloudflare D1 | Groq | Python");
+      expect(estimateA4DensityUnits(nextDoc)).toBeLessThanOrEqual(getA4TargetUnits(nextDoc));
+
+      const pdfResult = renderResumePdfWithMetrics(nextDoc);
+      expect(pdfResult.overflowed).toBe(false);
+
+      // Re-fitting in-place replaces without duplicating
+      const refittedDoc = insertFittedProjectIntoDoc(nextDoc, vaultHangout, {
+        replaceProjectId: matched!.id,
+      });
+      expect(refittedDoc.projects).toHaveLength(2);
     });
   });
 });

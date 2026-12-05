@@ -2,7 +2,7 @@
 
 import React from "react";
 import { TemplateProps } from "./ClassicAtsTemplate";
-import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDateRange, formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
 import { getPageDimensions } from "@/lib/editor/autoFitLadder";
 
@@ -110,11 +110,13 @@ export function CompactEngineerTemplate({
                     </span>
                   </div>
 
-                  <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.93em" }}>
-                    {exp.bullets.map((b) => (
-                      <li key={b.id}>{b.text}</li>
-                    ))}
-                  </ul>
+                  {sanitizeBullets(exp.bullets).length > 0 && (
+                    <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.93em" }}>
+                      {sanitizeBullets(exp.bullets).map((b) => (
+                        <li key={b.id}>{b.text}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               ))}
             </div>
@@ -164,11 +166,13 @@ export function CompactEngineerTemplate({
                       {shortenProjectDescription(proj.description) || proj.description}
                     </p>
                   )}
-                  <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.93em" }}>
-                    {proj.bullets.map((b) => (
-                      <li key={b.id}>{b.text}</li>
-                    ))}
-                  </ul>
+                  {sanitizeBullets(proj.bullets).length > 0 && (
+                    <ul className="list-disc pl-4 mt-0.5 space-y-0.5 text-gray-800" style={{ fontSize: "0.93em" }}>
+                      {sanitizeBullets(proj.bullets).map((b) => (
+                        <li key={b.id}>{b.text}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               ))}
             </div>

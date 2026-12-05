@@ -2,7 +2,12 @@ import { jsPDF } from "jspdf";
 import { ResumeDoc } from "@/types/resume";
 import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 import { normalizeResumeForExport } from "@/lib/export/docNormalizer";
-import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
+import {
+  shortenProjectDescription,
+  getGroupedSkills,
+  cleanBulletText,
+  sanitizeBullets,
+} from "@/lib/utils/projectUtils";
 import { normalizeDistinctAwardIssuer } from "@/lib/tailoring/projectAngleSelector";
 
 export interface PdfLayoutPreset {
@@ -178,10 +183,13 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
       color?: [number, number, number];
     }
   ) => {
+    const cleanText = cleanBulletText(text);
+    if (!cleanText) return;
     pdf.setFont("times", opts.bold ? "bold" : opts.italic ? "italic" : "normal");
     pdf.setFontSize(opts.fontSize);
     if (opts.color) pdf.setTextColor(opts.color[0], opts.color[1], opts.color[2]);
-    const lines = pdf.splitTextToSize(text, opts.maxWidth) as string[];
+    const rawLines = pdf.splitTextToSize(cleanText, opts.maxWidth) as string[];
+    const lines = rawLines.filter((l) => l.trim().length > 0);
     const lineStep = opts.fontSize * preset.lineGap;
     for (let i = 0; i < lines.length; i++) {
       if (!ensureSpace(lineStep)) break;
@@ -212,9 +220,12 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
     const lineStep = opts.fontSize * preset.lineGap;
     const pCol = opts.prefixColor || [15, 23, 42];
     const bCol = opts.bodyColor || [31, 41, 55];
+    const prefixText = (opts.prefixText || "").replace(/[\r\n]+/g, " ");
+    const bodyText = cleanBulletText(opts.bodyText);
+    if (!prefixText.trim() && !bodyText) return;
 
-    if (!opts.bodyText.trim()) {
-      drawWrappedLines(opts.prefixText.trimEnd(), {
+    if (!bodyText) {
+      drawWrappedLines(prefixText.trimEnd(), {
         x: opts.x,
         maxWidth: opts.maxWidth,
         fontSize: opts.fontSize,
@@ -228,11 +239,11 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
 
     pdf.setFont("times", opts.prefixStyle);
     pdf.setFontSize(opts.fontSize);
-    const prefixWidth = pdf.getTextWidth(opts.prefixText);
+    const prefixWidth = pdf.getTextWidth(prefixText);
 
     // If prefix alone takes almost the whole line, wrap prefix cleanly then flow body underneath
     if (prefixWidth >= opts.maxWidth * 0.78) {
-      drawWrappedLines(opts.prefixText.trimEnd(), {
+      drawWrappedLines(prefixText.trimEnd(), {
         x: opts.x,
         maxWidth: opts.maxWidth,
         fontSize: opts.fontSize,
@@ -241,7 +252,7 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
         bullet: opts.bullet,
         color: pCol,
       });
-      drawWrappedLines(opts.bodyText, {
+      drawWrappedLines(bodyText, {
         x: opts.x,
         maxWidth: opts.maxWidth,
         fontSize: opts.fontSize,
@@ -256,7 +267,7 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
     pdf.setFont("times", opts.bodyStyle);
     pdf.setFontSize(opts.fontSize);
 
-    const words = opts.bodyText.trim().split(/\s+/);
+    const words = bodyText.split(/\s+/);
     let line1Body = "";
     let idx = 0;
     while (idx < words.length) {
@@ -282,7 +293,7 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
     pdf.setFont("times", opts.prefixStyle);
     pdf.setFontSize(opts.fontSize);
     pdf.setTextColor(pCol[0], pCol[1], pCol[2]);
-    pdf.text(opts.prefixText, opts.x, y);
+    pdf.text(prefixText, opts.x, y);
 
     if (line1Body) {
       pdf.setFont("times", opts.bodyStyle);
@@ -429,7 +440,7 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
           y += bodyPt * preset.lineGap;
         }
 
-        for (const b of exp.bullets || []) {
+        for (const b of sanitizeBullets(exp.bullets)) {
           const split = splitOptionalLeadLabel(b.text);
           if (split) {
             drawMixedWrappedLine({
@@ -463,12 +474,13 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
       for (let pI = 0; pI < normalized.projects.length; pI++) {
         const proj = normalized.projects[pI];
         if (!ensureSpace(24)) break;
-        const firstBullet = proj.bullets?.[0]?.text || "";
+        const cleanProjBullets = sanitizeBullets(proj.bullets);
+        const firstBullet = cleanProjBullets[0]?.text || "";
         const hasStackBullet = isPipeTechLine(firstBullet);
         const stackLine = hasStackBullet
           ? firstBullet.replace(/\.$/, "")
           : shortenProjectDescription(proj.description) || proj.role || "";
-        const displayBullets = hasStackBullet ? proj.bullets.slice(1) : proj.bullets || [];
+        const displayBullets = hasStackBullet ? cleanProjBullets.slice(1) : cleanProjBullets;
 
         if (stackLine) {
           drawMixedWrappedLine({
