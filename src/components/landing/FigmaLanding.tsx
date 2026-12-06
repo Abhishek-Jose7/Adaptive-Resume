@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { SignInButton, SignUpButton } from "@clerk/nextjs";
 import { FigmaIcon, FigmaLogo } from "@/components/ui/FigmaIcon";
+import { MadeByCredit } from "@/components/layout/MadeByCredit";
 
 export interface DetailedBullet {
   text: string;
@@ -1487,7 +1488,10 @@ export function FigmaLanding() {
             <button type="button">Log in</button>
           </SignInButton>
         </div>
-        <span>© 2026 Adaptive Resume</span>
+        <div className="landing-footer-meta">
+          <MadeByCredit className="landing-footer-credit" />
+          <span>© 2026 Adaptive Resume</span>
+        </div>
       </footer>
     </main>
   );

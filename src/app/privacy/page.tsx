@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, FileCheck2, LockKeyhole, ScanLine, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { FigmaLogo } from "@/components/ui/FigmaIcon";
+import { MadeByCredit } from "@/components/layout/MadeByCredit";
 
 export const metadata = {
   title: "Privacy Policy | Adaptive Resume",
@@ -241,9 +242,12 @@ export default function PrivacyPage() {
           <span className="font-mono text-xs text-[#d8c49b]">
             &copy; 2026 Adaptive Resume. Truth-backed resume intelligence.
           </span>
-          <Link href="/" className="text-xs font-bold hover:underline">
-            Return to website &rarr;
-          </Link>
+          <div className="flex items-center gap-5">
+            <MadeByCredit className="text-xs font-semibold text-[#eee9df] underline decoration-[#d8c49b]/50 underline-offset-4 hover:text-white" />
+            <Link href="/" className="text-xs font-bold hover:underline">
+              Return to website &rarr;
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

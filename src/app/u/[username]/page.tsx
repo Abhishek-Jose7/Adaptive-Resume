@@ -4,6 +4,7 @@ import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, Eye, ShieldCheck, ExternalLink } from "lucide-react";
+import { MadeByCredit } from "@/components/layout/MadeByCredit";
 
 interface DomainSkillGroup {
   domain: string;
@@ -322,10 +323,11 @@ export default function PublicUserProfilePage({
           )}
         </div>
 
-        <footer className="mt-12 border-t border-rule pt-4">
+        <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
           <Link href="/" className="text-[11.5px] text-graphite hover:text-ink">
             Built with Adaptive Resume
           </Link>
+          <MadeByCredit className="text-[11.5px] font-medium text-graphite underline decoration-rule-strong underline-offset-2 hover:text-ink" />
         </footer>
       </div>
     </div>

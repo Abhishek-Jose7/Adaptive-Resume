@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUser, UserButton } from "@clerk/nextjs";
 import { DashboardNavigationEnhancer } from "@/components/layout/DashboardNavigationEnhancer";
+import { MadeByCredit } from "@/components/layout/MadeByCredit";
 import { FigmaIcon, FigmaIconName, FigmaLogo } from "@/components/ui/FigmaIcon";
 import { fetchBankEntriesCached, getCachedVaultSnapshot } from "@/lib/cache/vaultClientCache";
 
@@ -145,6 +146,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <main className="dash-content">
           {children}
         </main>
+
+        <footer className="dash-footer print:hidden">
+          <span className="dash-footer-meta">Adaptive Resume · Truth-backed career workspace</span>
+          <MadeByCredit className="dash-footer-link" />
+        </footer>
       </div>
     </div>
   );
