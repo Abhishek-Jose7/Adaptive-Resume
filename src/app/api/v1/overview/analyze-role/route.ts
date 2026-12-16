@@ -17,6 +17,7 @@ export async function POST(req: NextRequest) {
 
     const { items: entries } = await BankRepository.listEntries(user.userId, { limit: 100 });
     const comparison = await RoleFitComparisonService.analyzeBoth(rawText, entries, {
+      userId: user.userId,
       userEmail: user.email,
       timeoutMs: 11500,
     });

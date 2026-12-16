@@ -2,6 +2,7 @@ import { db } from "../db/client";
 import { aiRuns, jobs, jdAnalyses, bankEntries, achievementBullets, bulletFacts, users } from "../db/schema";
 import { eq, and, isNull } from "drizzle-orm";
 import { ProviderFactory } from "../ai/providerFactory";
+import { CredentialService } from "./credentialService";
 import { BulletRetriever } from "../tailoring/bulletRetriever";
 import { TruthBoundValidator } from "../tailoring/truthBoundValidator";
 import { ExperienceIsolationEngine } from "../tailoring/experienceIsolation";
@@ -200,7 +201,10 @@ export class TailoringService {
           .slice(0, 10);
       }
 
-      const provider = ProviderFactory.getProvider(providerName, apiKey, "reasoning", userEmail);
+      const provider =
+        providerName || apiKey
+          ? ProviderFactory.getProvider(providerName, apiKey, "reasoning", userEmail)
+          : await CredentialService.resolveUserPreferredProvider(userId, "reasoning", userEmail);
       let totalTokensIn = 0;
       let totalTokensOut = 0;
       const modelsUsed = new Set<string>();

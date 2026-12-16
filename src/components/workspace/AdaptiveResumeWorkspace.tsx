@@ -21,6 +21,7 @@ import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import { emitRouteNavigationStart } from "@/components/layout/DashboardNavigationEnhancer";
 import { analyzeRoleFitAgainstVault, sanitizeRoleTitle, suggestSkillsToAddFromJd } from "@/lib/scoring/roleFitInsight";
 import { SuggestedSkillsPanel } from "@/components/skills/SuggestedSkillsPanel";
+import { JdPdfUploadButton } from "@/components/jobs/JdPdfUploadButton";
 import {
   adaptSummaryForRole,
   extractCanonicalJdKeywords,
@@ -645,36 +646,48 @@ export function AdaptiveResumeWorkspace() {
       {tab === "write" ? (
         <>
           <div id="workspace-write-panel" role="tabpanel" aria-labelledby="workspace-write-tab" className="workspace-write-panel">
-          <div className="workspace-mobile-tabs" role="tablist" aria-label="Choose what to work on">
-            <button id="job-pane-tab" type="button" role="tab" aria-selected={mobilePane === "job"} aria-controls="job-pane" tabIndex={mobilePane === "job" ? 0 : -1} className={tabClass(mobilePane === "job")} onKeyDown={moveTabFocus} onClick={() => setMobilePane("job")}>Job description</button>
-            <button id="resume-pane-tab" type="button" role="tab" aria-selected={mobilePane === "resume"} aria-controls="resume-pane" tabIndex={mobilePane === "resume" ? 0 : -1} className={tabClass(mobilePane === "resume")} onKeyDown={moveTabFocus} onClick={() => setMobilePane("resume")}>Resume preview</button>
-          </div>
+            <div className="workspace-mobile-tabs" role="tablist" aria-label="Choose what to work on">
+              <button id="job-pane-tab" type="button" role="tab" aria-selected={mobilePane === "job"} aria-controls="job-pane" tabIndex={mobilePane === "job" ? 0 : -1} className={tabClass(mobilePane === "job")} onKeyDown={moveTabFocus} onClick={() => setMobilePane("job")}>Job description</button>
+              <button id="resume-pane-tab" type="button" role="tab" aria-selected={mobilePane === "resume"} aria-controls="resume-pane" tabIndex={mobilePane === "resume" ? 0 : -1} className={tabClass(mobilePane === "resume")} onKeyDown={moveTabFocus} onClick={() => setMobilePane("resume")}>Resume preview</button>
+            </div>
 
           <div className="workspace-columns">
             <section id="job-pane" role="tabpanel" aria-labelledby="job-pane-tab" className={`workspace-pane job-pane${mobilePane === "job" ? " is-mobile-active" : ""}`} aria-label="Job description">
               <div className="workspace-pane-heading">
                 <div>
                   <span className="workspace-pane-index">Start here</span>
-                  <h2>Paste the job description</h2>
+                  <h2>Paste or upload the job description</h2>
                 </div>
-                <ClipboardPaste size={18} aria-hidden="true" />
+                <JdPdfUploadButton
+                  compact
+                  label="Upload JD PDF"
+                  onExtractedText={(extractedText) => {
+                    setJobText(extractedText);
+                    if (!title.trim()) {
+                      const inferred = sanitizeRoleTitle(undefined, extractedText);
+                      if (inferred && inferred !== "Target Role") {
+                        setTitle(inferred);
+                      }
+                    }
+                  }}
+                />
               </div>
 
               <form onSubmit={handleTailor} className="workspace-form">
+                <label className="workspace-description-label">
+                  <span>Job description</span>
+                  <textarea value={jobText} onChange={(event) => setJobText(event.target.value)} placeholder="Paste the responsibilities and qualifications here, or upload a JD PDF above…" rows={12} maxLength={30000} required />
+                </label>
                 <div className="workspace-fields">
                   <label>
                     <span>Role title <small>optional</small></span>
-                    <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Product designer" maxLength={200} />
+                    <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Product Manager, Registered Nurse, SWE" maxLength={200} />
                   </label>
                   <label>
                     <span>Company <small>optional</small></span>
                     <input value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Where you’d work" maxLength={200} />
                   </label>
                 </div>
-                <label className="workspace-description-label">
-                  <span>Job description</span>
-                  <textarea value={jobText} onChange={(event) => setJobText(event.target.value)} placeholder="Paste the responsibilities and qualifications here…" rows={14} maxLength={30000} required />
-                </label>
                 <div className="workspace-form-footer">
                   <span>{jobText.length.toLocaleString()} / 30,000</span>
                   <div className="flex flex-wrap items-center gap-2">
@@ -692,73 +705,73 @@ export function AdaptiveResumeWorkspace() {
                     </button>
                   </div>
                 </div>
-              </form>
+                </form>
 
-              <div className="workspace-assurance"><ShieldCheck size={16} aria-hidden="true" /><span>Your draft uses experience already in your account. You review it before saving.</span></div>
-              <SuggestedSkillsPanel
-                suggestions={jdSuggestions}
-                bankEntries={bankEntries}
-                compact
-                onVaultUpdated={(updatedEntries) => setBankEntries(updatedEntries)}
-              />
-              {error && <div className="workspace-error" role="alert"><AlertCircle size={17} aria-hidden="true" /><span>{error}</span></div>}
-            </section>
+                <div className="workspace-assurance"><ShieldCheck size={16} aria-hidden="true" /><span>Your draft uses experience already in your account. You review it before saving.</span></div>
+                <SuggestedSkillsPanel
+                  suggestions={jdSuggestions}
+                  bankEntries={bankEntries}
+                  compact
+                  onVaultUpdated={(updatedEntries) => setBankEntries(updatedEntries)}
+                />
+                {error && <div className="workspace-error" role="alert"><AlertCircle size={17} aria-hidden="true" /><span>{error}</span></div>}
+              </section>
 
-            <section id="resume-pane" role="tabpanel" aria-labelledby="resume-pane-tab" className={`workspace-pane resume-pane${mobilePane === "resume" ? " is-mobile-active" : ""}`} aria-label="Resume preview">
-              <div className="workspace-pane-heading resume-pane-heading">
-                <div>
-                  <span className="workspace-pane-index">Preview</span>
-                  <h2>{run ? "Your first draft" : "Your resume takes shape here"}</h2>
-                </div>
-                {run && <span className="workspace-review-count">{acceptedCount} of {currentResults.length} approved</span>}
-              </div>
-
-              {!run ? (
-                <div className="resume-empty-state">
-                  <FileText className="resume-empty-icon" size={30} strokeWidth={1.5} aria-hidden="true" />
-                  <h3>{step === "Your resume preview will appear here." ? "Your tailored draft will appear here." : step}</h3>
-                  <p>Paste a job description to bring the most relevant parts of your experience forward.</p>
-                  <div className="resume-empty-next"><span>New here?</span> Upload your current resume and review what gets added before you start.</div>
-                  <Link href="/bank/intake" className="workspace-inline-link"><FileText size={16} aria-hidden="true" /> Upload an existing resume</Link>
-                </div>
-              ) : currentResults.length === 0 ? (
-                <div className="resume-empty-state"><FileText size={28} aria-hidden="true" /><p>No matching lines yet.</p><small>Add relevant experience to your bank, then try another job description.</small><Link href="/bank/intake" className="workspace-inline-link">Add experience</Link></div>
-              ) : (
-                <div className="resume-preview-sheet">
-                  <div className="resume-preview-profile">
-                    <h3>{profile.displayName || "Your name"}</h3>
-                    <p>{job?.title || "Role you’re applying for"}{job?.company ? ` at ${job.company}` : ""}</p>
-                    {[profile.headline, profile.location, profile.email, profile.phone].filter(Boolean).join(" / ") && <span>{[profile.headline, profile.location, profile.email, profile.phone].filter(Boolean).join(" / ")}</span>}
+              <section id="resume-pane" role="tabpanel" aria-labelledby="resume-pane-tab" className={`workspace-pane resume-pane${mobilePane === "resume" ? " is-mobile-active" : ""}`} aria-label="Resume preview">
+                <div className="workspace-pane-heading resume-pane-heading">
+                  <div>
+                    <span className="workspace-pane-index">Preview</span>
+                    <h2>{run ? "Your first draft" : "Your resume takes shape here"}</h2>
                   </div>
-                  {currentResults.map((result) => {
-                    const entry = sourceByBulletId.get(result.bulletId);
-                    const accepted = result.status === "accepted";
-                    const rejected = result.status === "rejected";
-                    return (
-                      <article key={result.bulletId} className={`resume-line${accepted ? " is-approved" : ""}${rejected ? " is-rejected" : ""}`}>
-                        <div className="resume-line-meta">
-                        <span className="resume-source-mark"><span aria-hidden="true" />{entry ? `${entry.title}${entry.organization ? ` at ${entry.organization}` : ""}` : "From your experience"}</span>
-                          <span className={`resume-line-status${result.validatorStatus === "passed" ? " is-verified" : ""}`}>
-                            {result.validatorStatus === "passed" ? "Checked" : "Original wording"}
-                          </span>
-                        </div>
-                        <p>{result.rewrittenText}</p>
-                        <div className="resume-line-actions">
-                          {accepted ? <span className="approved-label"><span aria-hidden="true">✓</span>Added to draft</span> : rejected ? <span className="rejected-label">Left out</span> : <>
-                            <button type="button" className="line-approve" onClick={() => void updateResult(result, "accept")}>Use this line</button>
-                            <button type="button" className="line-reject" onClick={() => void updateResult(result, "reject")}>Leave it out</button>
-                          </>}
-                        </div>
-                      </article>
-                    );
-                  })}
-                  <div className="resume-preview-footer"><span>Every line comes from your experience.</span><button type="button" onClick={() => setRun(null)} className="workspace-reset-button"><RotateCcw size={14} aria-hidden="true" />Start over</button></div>
+                  {run && <span className="workspace-review-count">{acceptedCount} of {currentResults.length} approved</span>}
                 </div>
-              )}
 
-              {run && acceptedCount > 0 && <div className="workspace-save-row"><button type="button" className="workspace-primary-button" onClick={() => void handleSaveResume()} disabled={saving}>{saving ? <><LoaderCircle size={16} className="spin" aria-hidden="true" />Saving resume…</> : <>Open this resume in the editor <ArrowUpRight size={16} aria-hidden="true" /></>}</button><p>You can make final edits before exporting.</p></div>}
-            </section>
-          </div>
+                {!run ? (
+                  <div className="resume-empty-state">
+                    <FileText className="resume-empty-icon" size={30} strokeWidth={1.5} aria-hidden="true" />
+                    <h3>{step === "Your resume preview will appear here." ? "Your tailored draft will appear here." : step}</h3>
+                    <p>Paste a job description to bring the most relevant parts of your experience forward.</p>
+                    <div className="resume-empty-next"><span>New here?</span> Upload your current resume and review what gets added before you start.</div>
+                    <Link href="/bank/intake" className="workspace-inline-link"><FileText size={16} aria-hidden="true" /> Upload an existing resume</Link>
+                  </div>
+                ) : currentResults.length === 0 ? (
+                  <div className="resume-empty-state"><FileText size={28} aria-hidden="true" /><p>No matching lines yet.</p><small>Add relevant experience to your bank, then try another job description.</small><Link href="/bank/intake" className="workspace-inline-link">Add experience</Link></div>
+                ) : (
+                  <div className="resume-preview-sheet">
+                    <div className="resume-preview-profile">
+                      <h3>{profile.displayName || "Your name"}</h3>
+                      <p>{job?.title || "Role you’re applying for"}{job?.company ? ` at ${job.company}` : ""}</p>
+                      {[profile.headline, profile.location, profile.email, profile.phone].filter(Boolean).join(" / ") && <span>{[profile.headline, profile.location, profile.email, profile.phone].filter(Boolean).join(" / ")}</span>}
+                    </div>
+                    {currentResults.map((result) => {
+                      const entry = sourceByBulletId.get(result.bulletId);
+                      const accepted = result.status === "accepted";
+                      const rejected = result.status === "rejected";
+                      return (
+                        <article key={result.bulletId} className={`resume-line${accepted ? " is-approved" : ""}${rejected ? " is-rejected" : ""}`}>
+                          <div className="resume-line-meta">
+                            <span className="resume-source-mark"><span aria-hidden="true" />{entry ? `${entry.title}${entry.organization ? ` at ${entry.organization}` : ""}` : "From your experience"}</span>
+                            <span className={`resume-line-status${result.validatorStatus === "passed" ? " is-verified" : ""}`}>
+                              {result.validatorStatus === "passed" ? "Checked" : "Original wording"}
+                            </span>
+                          </div>
+                          <p>{result.rewrittenText}</p>
+                          <div className="resume-line-actions">
+                            {accepted ? <span className="approved-label"><span aria-hidden="true">✓</span>Added to draft</span> : rejected ? <span className="rejected-label">Left out</span> : <>
+                              <button type="button" className="line-approve" onClick={() => void updateResult(result, "accept")}>Use this line</button>
+                              <button type="button" className="line-reject" onClick={() => void updateResult(result, "reject")}>Leave it out</button>
+                            </>}
+                          </div>
+                        </article>
+                      );
+                    })}
+                    <div className="resume-preview-footer"><span>Every line comes from your experience.</span><button type="button" onClick={() => setRun(null)} className="workspace-reset-button"><RotateCcw size={14} aria-hidden="true" />Start over</button></div>
+                  </div>
+                )}
+
+                {run && acceptedCount > 0 && <div className="workspace-save-row"><button type="button" className="workspace-primary-button" onClick={() => void handleSaveResume()} disabled={saving}>{saving ? <><LoaderCircle size={16} className="spin" aria-hidden="true" />Saving resume…</> : <>Open this resume in the editor <ArrowUpRight size={16} aria-hidden="true" /></>}</button><p>You can make final edits before exporting.</p></div>}
+              </section>
+            </div>
           </div>
         </>
       ) : (

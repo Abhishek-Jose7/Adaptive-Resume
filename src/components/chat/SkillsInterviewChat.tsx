@@ -26,12 +26,9 @@ import type {
   InterviewEvaluation,
   InterviewQaCard,
 } from "@/lib/services/interviewChatService";
-import {
-  fetchInterviewChatCached,
-  getCachedInterviewChat,
-  getCachedVaultSnapshot,
-} from "@/lib/cache/vaultClientCache";
+import { getCachedVaultSnapshot, fetchInterviewChatCached, getCachedInterviewChat } from "@/lib/cache/vaultClientCache";
 import { InlineSpinner, ShimmerBar } from "@/components/ui/LoadingSkeletons";
+import { JdPdfUploadButton } from "@/components/jobs/JdPdfUploadButton";
 
 interface FocusOption {
   id: string;
@@ -113,6 +110,8 @@ export function SkillsInterviewChat() {
 
   // Optional project implementation context (GitHub README/files + user architecture notes)
   const [showContextDrawer, setShowContextDrawer] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
+  const [mobileSection, setMobileSection] = useState<"coach" | "deck">("coach");
   const [repoUrlInput, setRepoUrlInput] = useState("");
   const [fetchingRepo, setFetchingRepo] = useState(false);
   const [repoFetchError, setRepoFetchError] = useState<string | null>(null);
@@ -371,7 +370,7 @@ export function SkillsInterviewChat() {
       cancelled = true;
       controller.abort();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const triggerActiveKickoff = async (overrides?: {
@@ -503,20 +502,72 @@ export function SkillsInterviewChat() {
         timestamp: new Date().toISOString(),
       },
     ]);
+    setMobileSection("coach");
     composerRef.current?.focus();
   };
 
   const activeProviderLabel =
     aiUpgrading
-      ? "Upgrading opener with Groq AI..."
+      ? "Upgrading opener with AI..."
       : latestReply?.providerLabel || "Active Vault Coach";
 
+  const selectedFocusLabel = focusEntryId
+    ? shortTitle(focusOptions.find((f) => f.id === focusEntryId)?.title || "Selected Focus")
+    : "All Experience";
+
   return (
-    <div className="-mt-4 space-y-2.5">
-      {/* Compact Top Control Bar (~80px) */}
-      <section className="panel px-3.5 py-2">
+    <div className="md:-mt-4 space-y-2.5">
+      {/* Mobile Quick Guide + Practice vs Q&A Deck Switcher (< 768px) */}
+      <div className="md:hidden space-y-2">
+        <div className="panel px-3 py-2 flex items-center justify-between gap-2 bg-paper">
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold text-ink leading-tight">
+              {MODE_META[mode].label} · {selectedFocusLabel}
+            </p>
+            <p className="text-[11px] text-graphite truncate mt-0.5">
+              Read a question below, type your answer, get instant feedback.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileControlsOpen((v) => !v)}
+            className="shrink-0 inline-flex items-center gap-1 rounded border border-rule bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ink"
+          >
+            {mobileControlsOpen ? "Done" : "Change Mode / Role"}
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mobileControlsOpen ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 rounded border border-rule bg-paper-alt p-1">
+          <button
+            type="button"
+            onClick={() => setMobileSection("coach")}
+            className={`rounded py-1.5 text-[12px] font-bold transition ${
+              mobileSection === "coach"
+                ? "bg-[#10241c] text-[#eee9df]"
+                : "text-graphite"
+            }`}
+          >
+            Practice Coach
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileSection("deck")}
+            className={`rounded py-1.5 text-[12px] font-bold transition ${
+              mobileSection === "deck"
+                ? "bg-[#10241c] text-[#eee9df]"
+                : "text-graphite"
+            }`}
+          >
+            Q&amp;A Cards ({qaDeck.length})
+          </button>
+        </div>
+      </div>
+
+      {/* Control Bar: always visible on desktop, expandable on mobile */}
+      <section className={`panel px-3.5 py-2 ${mobileControlsOpen ? "block" : "hidden md:block"}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="hidden md:flex flex-wrap items-center gap-2 min-w-0">
             <span className="inline-flex items-center gap-1 rounded-sm bg-[#10241c] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-[#e6f45c] uppercase shrink-0">
               <Flame className="h-3 w-3" />
               Chat w/ Skills
@@ -528,8 +579,8 @@ export function SkillsInterviewChat() {
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="inline-flex rounded-sm border border-rule bg-paper-alt p-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
+            <div className="inline-flex rounded-sm border border-rule bg-paper-alt p-0.5 w-full sm:w-auto justify-between">
               {(Object.keys(MODE_META) as InterviewChatMode[]).map((mKey) => {
                 const meta = MODE_META[mKey];
                 const isSelected = mode === mKey;
@@ -542,7 +593,7 @@ export function SkillsInterviewChat() {
                       setMode(mKey);
                       triggerActiveKickoff({ nextMode: mKey });
                     }}
-                    className={`rounded-sm px-2.5 py-1 text-[11px] font-bold transition whitespace-nowrap ${
+                    className={`flex-1 sm:flex-none rounded-sm px-2.5 py-1 text-[11px] font-bold transition whitespace-nowrap ${
                       isSelected ? "bg-ink text-[#e6f45c]" : "text-graphite hover:text-ink"
                     }`}
                   >
@@ -566,9 +617,9 @@ export function SkillsInterviewChat() {
                 setSelectedJobId(val);
                 triggerActiveKickoff({ nextJobId: val, nextCustomJd: "" });
               }}
-              className="rounded-sm border border-rule bg-white px-2 py-1 text-[11px] font-medium text-ink focus:border-ink focus:outline-none max-w-[185px]"
+              className="w-full sm:w-auto rounded-sm border border-rule bg-white px-2 py-1 text-[11px] font-medium text-ink focus:border-ink focus:outline-none sm:max-w-[185px]"
             >
-              <option value="">General SWE / AI Role</option>
+              <option value="">General Role (Any Field)</option>
               {jobOptions.map((job) => (
                 <option key={job.id} value={job.id}>
                   {job.title || "Target Role"}
@@ -584,11 +635,10 @@ export function SkillsInterviewChat() {
                 setShowCustomJd((v) => !v);
                 setShowContextDrawer(false);
               }}
-              className={`rounded-sm border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${
-                appliedCustomJd
-                  ? "border-ink bg-[#e6f45c] text-ink"
-                  : "border-rule bg-paper-alt text-ink hover:border-ink"
-              }`}
+              className={`rounded-sm border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${appliedCustomJd
+                ? "border-ink bg-[#e6f45c] text-ink"
+                : "border-rule bg-paper-alt text-ink hover:border-ink"
+                }`}
             >
               {showCustomJd ? "Close JD" : appliedCustomJd ? "JD Attached" : "+ Paste JD"}
             </button>
@@ -599,11 +649,10 @@ export function SkillsInterviewChat() {
                 setShowContextDrawer((v) => !v);
                 setShowCustomJd(false);
               }}
-              className={`inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${
-                activeAttachedContext.trim()
-                  ? "border-ink bg-[#e6f45c] text-ink"
-                  : "border-rule bg-paper-alt text-ink hover:border-ink"
-              }`}
+              className={`inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${activeAttachedContext.trim()
+                ? "border-ink bg-[#e6f45c] text-ink"
+                : "border-rule bg-paper-alt text-ink hover:border-ink"
+                }`}
             >
               <FileCode2 className="h-3 w-3" />
               {showContextDrawer
@@ -626,11 +675,10 @@ export function SkillsInterviewChat() {
               setFocusEntryId(null);
               triggerActiveKickoff({ nextFocusEntryId: null });
             }}
-            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
-              focusEntryId === null
-                ? "border-ink bg-[#e6f45c] text-ink"
-                : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
-            }`}
+            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${focusEntryId === null
+              ? "border-ink bg-[#e6f45c] text-ink"
+              : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
+              }`}
           >
             All Projects &amp; Skills
           </button>
@@ -645,11 +693,10 @@ export function SkillsInterviewChat() {
                   setFocusEntryId(opt.id);
                   triggerActiveKickoff({ nextFocusEntryId: opt.id });
                 }}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
-                  active
-                    ? "border-ink bg-[#e6f45c] text-ink"
-                    : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
-                }`}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${active
+                  ? "border-ink bg-[#e6f45c] text-ink"
+                  : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
+                  }`}
               >
                 <span>
                   {shortTitle(opt.title)}
@@ -663,6 +710,16 @@ export function SkillsInterviewChat() {
 
         {showCustomJd && (
           <div className="mt-2 rounded-sm border border-rule bg-paper-alt p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-graphite">
+                Paste JD text or upload a JD PDF:
+              </span>
+              <JdPdfUploadButton
+                compact
+                label="Upload JD PDF"
+                onExtractedText={(txt) => setCustomJdText(txt)}
+              />
+            </div>
             <textarea
               rows={2}
               value={customJdText}
@@ -692,6 +749,7 @@ export function SkillsInterviewChat() {
                   const clean = customJdText.trim();
                   setAppliedCustomJd(clean);
                   setShowCustomJd(false);
+                  setMobileControlsOpen(false);
                   triggerActiveKickoff({ nextCustomJd: clean, nextJobId: "" });
                 }}
                 className="rounded-sm bg-[#10241c] text-[#f7f4ec] hover:bg-[#193529] font-bold text-xs py-1 px-3 disabled:opacity-50"
@@ -791,7 +849,7 @@ export function SkillsInterviewChat() {
 
       {/* Viewport-Locked 2-Column Arena: header + scrollable messages + pinned input always visible */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12 items-stretch">
-        <section className="panel lg:col-span-7 xl:col-span-8 flex flex-col overflow-hidden h-[clamp(370px,calc(100vh-205px),680px)]">
+        <section className={`panel lg:col-span-7 xl:col-span-8 flex-col overflow-hidden h-[calc(100dvh-250px)] min-h-[370px] lg:h-[clamp(370px,calc(100vh-205px),680px)] ${mobileSection === "coach" ? "flex" : "hidden lg:flex"}`}>
           <div className="shrink-0 flex items-center justify-between gap-2 border-b border-rule bg-paper-alt px-4 py-2">
             <div className="flex items-center gap-2 min-w-0">
               <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-ink" />
@@ -874,13 +932,12 @@ export function SkillsInterviewChat() {
                         <div className="rounded-sm border border-rule bg-paper-alt p-3 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span
-                              className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-mono text-[10.5px] font-bold ${
-                                evalData.scoreOutOf10 >= 8
-                                  ? "bg-green-100 text-green-900"
-                                  : evalData.scoreOutOf10 >= 6
-                                    ? "bg-amber-100 text-amber-900"
-                                    : "bg-red-100 text-red-900"
-                              }`}
+                              className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-mono text-[10.5px] font-bold ${evalData.scoreOutOf10 >= 8
+                                ? "bg-green-100 text-green-900"
+                                : evalData.scoreOutOf10 >= 6
+                                  ? "bg-amber-100 text-amber-900"
+                                  : "bg-red-100 text-red-900"
+                                }`}
                             >
                               {evalData.scoreOutOf10}/10 · {evalData.verdict}
                             </span>
@@ -1084,7 +1141,7 @@ export function SkillsInterviewChat() {
         </section>
 
         {/* Right Panel: Compact Readiness + Scrollable Q&A Deck */}
-        <aside className="lg:col-span-5 xl:col-span-4 flex flex-col gap-2.5 lg:h-[clamp(370px,calc(100vh-205px),680px)]">
+        <aside className={`lg:col-span-5 xl:col-span-4 flex-col gap-2.5 lg:h-[clamp(370px,calc(100vh-205px),680px)] ${mobileSection === "deck" ? "flex" : "hidden lg:flex"}`}>
           {/* Compact Single-Bar Session Readiness */}
           <div className="shrink-0 panel px-3.5 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -1142,13 +1199,12 @@ export function SkillsInterviewChat() {
                           {card.category}
                         </span>
                         <span
-                          className={`rounded-sm px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                            card.difficulty === "Curveball"
-                              ? "bg-amber-100 text-amber-900"
-                              : card.difficulty === "Senior Probe"
-                                ? "bg-indigo-100 text-indigo-900"
-                                : "bg-white text-ink border border-rule"
-                          }`}
+                          className={`rounded-sm px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${card.difficulty === "Curveball"
+                            ? "bg-amber-100 text-amber-900"
+                            : card.difficulty === "Senior Probe"
+                              ? "bg-indigo-100 text-indigo-900"
+                              : "bg-white text-ink border border-rule"
+                            }`}
                         >
                           {card.difficulty}
                         </span>

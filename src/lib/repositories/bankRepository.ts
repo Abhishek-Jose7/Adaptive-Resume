@@ -492,6 +492,84 @@ export class BankRepository {
     });
   }
 
+  static async createBulletsBatch(
+    userId: string,
+    entryId: string,
+    texts: string[],
+    defaults?: {
+      visibility?: string;
+      verificationStatus?: string;
+      usagePolicy?: string;
+    }
+  ): Promise<string[]> {
+    assertValidUserId(userId);
+    const cleaned = Array.from(
+      new Map(
+        texts
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .map((t) => [t.toLowerCase(), t])
+      ).values()
+    );
+    if (cleaned.length === 0) return [];
+
+    const [ownedEntry] = await db
+      .select({ id: bankEntries.id })
+      .from(bankEntries)
+      .where(
+        and(
+          eq(bankEntries.id, entryId),
+          eq(bankEntries.userId, userId),
+          isNull(bankEntries.deletedAt)
+        )
+      )
+      .limit(1);
+
+    if (!ownedEntry) {
+      throw new Error("Entry not found or access denied");
+    }
+
+    const [maxRow] = await db
+      .select({ maxOrder: sql<number | string | null>`max(${achievementBullets.sortOrder})` })
+      .from(achievementBullets)
+      .where(
+        and(
+          eq(achievementBullets.userId, userId),
+          eq(achievementBullets.entryId, entryId),
+          isNull(achievementBullets.deletedAt)
+        )
+      )
+      .limit(1);
+
+    const parsedMax =
+      maxRow?.maxOrder !== null && maxRow?.maxOrder !== undefined
+        ? Number(maxRow.maxOrder)
+        : NaN;
+    let nextSort = Number.isFinite(parsedMax) ? parsedMax + 1 : 0;
+
+    const bulletIds: string[] = [];
+    const rows = cleaned.map((text) => {
+      const id = `bullet_${crypto.randomUUID()}`;
+      bulletIds.push(id);
+      const sortOrder = nextSort++;
+      return {
+        id,
+        userId,
+        entryId,
+        text,
+        normalizedText: text.toLowerCase(),
+        visibility: defaults?.visibility || "private",
+        verificationStatus: defaults?.verificationStatus || "unverified",
+        usagePolicy: defaults?.usagePolicy || "eligible",
+        sortOrder,
+        rowVersion: 1,
+      };
+    });
+
+    await db.insert(achievementBullets).values(rows);
+    return bulletIds;
+  }
+
   /**
    * Add atomic bullet to entry
    */

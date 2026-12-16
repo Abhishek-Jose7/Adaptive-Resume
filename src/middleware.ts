@@ -5,6 +5,9 @@ import { NextResponse, type NextRequest, type NextFetchEvent } from "next/server
 const isPublicRoute = createRouteMatcher([
   "/",
   "/privacy",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/icons/(.*)",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/s/(.*)",

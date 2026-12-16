@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ProviderFactory } from "@/lib/ai/providerFactory";
 import type { LlmProvider } from "@/lib/ai/providerInterface";
+import { CredentialService } from "./credentialService";
 import {
   analyzeRoleFitAgainstVault,
   sanitizeRoleTitle,
@@ -97,6 +98,7 @@ export class RoleFitComparisonService {
     rawText: string,
     entries: VaultEntryLite[],
     options?: {
+      userId?: string;
       userEmail?: string | null;
       providerOverride?: LlmProvider;
       timeoutMs?: number;
@@ -149,7 +151,13 @@ export class RoleFitComparisonService {
 
     const provider =
       options?.providerOverride ||
-      ProviderFactory.getReasoningProvider(undefined, undefined, options?.userEmail);
+      (options?.userId
+        ? await CredentialService.resolveUserPreferredProvider(
+            options.userId,
+            "reasoning",
+            options.userEmail
+          )
+        : ProviderFactory.getReasoningProvider(undefined, undefined, options?.userEmail));
     const isLocalProvider =
       provider.name === "local-deterministic" || provider.name === "local_deterministic";
 

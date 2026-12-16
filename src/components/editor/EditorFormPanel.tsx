@@ -366,7 +366,9 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-xs font-semibold text-graphite">GitHub URL or Username</label>
+                          <label className="text-xs font-semibold text-graphite">
+                            GitHub <span className="font-normal text-[10.5px]">(optional · tech)</span>
+                          </label>
                           {ghHandle && (
                             <span className="text-[10px] font-mono text-stamp truncate max-w-[140px]">
                               Print: GitHub - {ghHandle}

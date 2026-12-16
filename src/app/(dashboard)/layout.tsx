@@ -8,7 +8,8 @@ import { DashboardNavigationEnhancer } from "@/components/layout/DashboardNaviga
 import { MadeByCredit } from "@/components/layout/MadeByCredit";
 import { FigmaIcon, FigmaIconName, FigmaLogo } from "@/components/ui/FigmaIcon";
 import { fetchBankEntriesCached, getCachedVaultSnapshot, setClientCacheUserScope } from "@/lib/cache/vaultClientCache";
-import { X, MessageSquareText, Briefcase, Mail, UploadCloud, Lock, User } from "lucide-react";
+import { usePwaInstall } from "@/components/pwa/PwaRegistrar";
+import { X, MessageSquareText, Briefcase, Mail, UploadCloud, Lock, User, Download } from "lucide-react";
 
 const navItems: Array<{
   label: string;
@@ -69,6 +70,20 @@ const MORE_MENU_ITEMS: Array<{
   },
 ];
 
+function getMobilePageTitle(pathname: string | null): string {
+  if (!pathname || pathname === "/") return "Overview";
+  if (pathname.startsWith("/bank/intake")) return "Import Resume";
+  if (pathname.startsWith("/bank")) return "Career Vault";
+  if (pathname.startsWith("/jobs")) return "Tailor Resume";
+  if (pathname.startsWith("/resumes")) return "My Resumes";
+  if (pathname.startsWith("/chat")) return "Interview Coach";
+  if (pathname.startsWith("/applications")) return "Applications";
+  if (pathname.startsWith("/cover-letters")) return "Cover Letters";
+  if (pathname.startsWith("/profile")) return "Profile & Links";
+  if (pathname.startsWith("/settings")) return "Settings";
+  return "Adaptive Resume";
+}
+
 function isRouteActive(pathname: string | null, href: string) {
   if (!pathname) return false;
   if (href === "/") return pathname === "/";
@@ -82,6 +97,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [factCount, setFactCount] = useState<number>(0);
   const [mounted, setMounted] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const { canPromptInstall, isIosSafariHint, triggerInstall } = usePwaInstall();
 
   useEffect(() => {
     setClientCacheUserScope(user?.id);
@@ -131,6 +147,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         : "Good evening";
   const firstName = user?.firstName || "there";
 
+  const isHomeRoute = !pathname || pathname === "/";
+  const mobileTitle = getMobilePageTitle(pathname);
   const isEditorRoute = Boolean(pathname?.startsWith("/resumes/") && pathname?.endsWith("/edit"));
   const isMoreMenuRoute =
     !isRouteActive(pathname, "/") &&
@@ -190,6 +208,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </p>
           </div>
 
+          {canPromptInstall && (
+            <button
+              type="button"
+              onClick={() => void triggerInstall()}
+              className="mb-1 flex w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-[12.5px] font-medium text-[#eee9df]/85 hover:bg-white/10 hover:text-white transition-colors"
+            >
+              <Download className="h-4 w-4 shrink-0" />
+              <span>Install App</span>
+            </button>
+          )}
+
           <Link href="/settings">
             <FigmaIcon name="lock" size={17} />
             <span>Settings</span>
@@ -202,12 +231,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DashboardNavigationEnhancer />
         {/* Top Header */}
         <header className="dash-top">
-          <div>
-            <span>{dateStr}</span>
-            <h1>
-              {greeting}, {firstName}.
-            </h1>
-          </div>
+          {isHomeRoute ? (
+            <div>
+              <span>{dateStr}</span>
+              <h1>
+                {greeting}, {firstName}.
+              </h1>
+            </div>
+          ) : (
+            <div>
+              <div className="hidden md:block">
+                <span>{dateStr}</span>
+                <h1>
+                  {greeting}, {firstName}.
+                </h1>
+              </div>
+              <h1 className="md:hidden !text-[18px] !mt-0">{mobileTitle}</h1>
+            </div>
+          )}
 
           <div className="dash-actions">
             <Link href="/bank" className="dash-search-btn" aria-label="Search Vault">
@@ -314,6 +355,36 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </Link>
                 );
               })}
+
+              {canPromptInstall && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const accepted = await triggerInstall();
+                    if (accepted) setMoreMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-3 rounded-xl border border-stamp/50 bg-[#fdfaf3] px-3.5 py-3 text-left transition-colors hover:bg-stamp-soft"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#10241c] text-[#eee9df]">
+                    <Download className="h-4 w-4" strokeWidth={1.9} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13.5px] font-semibold leading-tight text-ink">Install App</div>
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-graphite">
+                      Add Adaptive Resume to your home screen as an app
+                    </p>
+                  </div>
+                </button>
+              )}
+
+              {!canPromptInstall && isIosSafariHint && (
+                <div className="rounded-xl border border-rule bg-sheet px-3.5 py-3">
+                  <div className="text-[12.5px] font-semibold text-ink">Install on iPhone / iPad</div>
+                  <p className="mt-0.5 text-[11.5px] leading-snug text-graphite">
+                    Tap the Safari <strong>Share</strong> icon and choose <strong>Add to Home Screen</strong>.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

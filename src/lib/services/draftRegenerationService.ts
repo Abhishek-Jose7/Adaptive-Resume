@@ -14,6 +14,7 @@ import crypto from "crypto";
 import { ResumeService } from "@/lib/services/resumeService";
 import { UsageLimitService } from "@/lib/services/usageLimitService";
 import { ProviderFactory } from "@/lib/ai/providerFactory";
+import { CredentialService } from "./credentialService";
 import type { LlmProvider } from "@/lib/ai/providerInterface";
 import { CanaryDetector } from "@/lib/intelligence/canaryDetector";
 import { TruthBoundValidator } from "@/lib/tailoring/truthBoundValidator";
@@ -455,7 +456,8 @@ export class DraftRegenerationService {
 
     const userEmail = userRecord?.email || null;
     const provider =
-      input.providerOverride || ProviderFactory.getReasoningProvider(undefined, undefined, userEmail);
+      input.providerOverride ||
+      (await CredentialService.resolveUserPreferredProvider(userId, "reasoning", userEmail));
     const isLocalProvider =
       provider.name === "local-deterministic" || provider.name === "local_deterministic";
 

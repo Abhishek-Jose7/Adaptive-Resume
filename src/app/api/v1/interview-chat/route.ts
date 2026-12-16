@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
     const targetJdText = parsed.customJdText?.trim() || jobRows[0]?.rawText || null;
 
     const reply = await InterviewChatService.respond({
+      userId: user.userId,
       userEmail: user.email,
       entries,
       action: parsed.action,

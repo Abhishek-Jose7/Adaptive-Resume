@@ -182,6 +182,26 @@ export default function DataBankPage() {
     }
   };
 
+  const handleAddBullets = async (entryId: string, texts: string[]) => {
+    if (texts.length === 0) return;
+    const res = await fetchWithTimeout(
+      `/api/v1/bank/entries/${entryId}/bullets`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texts }),
+      },
+      20_000,
+    );
+    if (res.ok) {
+      invalidateVaultCache();
+      await fetchEntries(true);
+    } else {
+      setNotification("Could not save skills. Please try again.");
+      setTimeout(() => setNotification(null), 4000);
+    }
+  };
+
   const mutateBullet = async (bulletId: string, init: RequestInit) =>
     fetchWithTimeout(`/api/v1/bank/bullets/${bulletId}`, init, 15_000);
 
@@ -594,6 +614,7 @@ export default function DataBankPage() {
                     }}
                     onDelete={handleDeleteEntry}
                     onAddBullet={handleAddBullet}
+                    onAddBullets={handleAddBullets}
                     onUpdateBullet={handleUpdateBullet}
                     onDeleteBullet={handleDeleteBullet}
                     onReorderBullets={handleReorderBullets}

@@ -3,6 +3,9 @@ import { LocalDeterministicAdapter } from "./adapters/localDeterministicAdapter"
 import { GeminiAdapter } from "./adapters/geminiAdapter";
 import { GroqAdapter } from "./adapters/groqAdapter";
 import { OpenRouterAdapter } from "./adapters/openRouterAdapter";
+import { AnthropicAdapter } from "./adapters/anthropicAdapter";
+import { OpenAiCompatibleAdapter } from "./adapters/openAiCompatibleAdapter";
+import { deserializeByokPayload } from "./providerCatalog";
 
 /**
  * Determines whether the user is one of the designated primary administrators
@@ -120,7 +123,9 @@ export class ProviderFactory {
   }
 
   /**
-   * Universal provider getter (backward-compatible)
+   * Universal provider getter supporting built-in and user BYOK keys
+   * across Anthropic (Claude), OpenAI, Gemini, Groq, OpenRouter, DeepSeek,
+   * Mistral, xAI Grok, Together AI, and custom OpenAI-compatible endpoints.
    */
   static getProvider(
     providerName?: string,
@@ -129,16 +134,55 @@ export class ProviderFactory {
     userEmail?: string | null
   ): LlmProvider {
     const defaultProvider = process.env.DEFAULT_LLM_PROVIDER || (process.env.GROQ_API_KEY ? "groq" : "openrouter");
-    const selected = (providerName || defaultProvider).toLowerCase();
+    const selected = (providerName || defaultProvider).toLowerCase().trim();
+    const decoded = deserializeByokPayload(apiKey);
+    const resolvedKey = decoded.apiKey || undefined;
+    const resolvedModel = decoded.model;
+    const resolvedBaseUrl = decoded.baseUrl;
 
-    if (selected === "groq" && (apiKey || process.env.GROQ_API_KEY || process.env.GROQ_API_KEY_FALLBACK)) {
-      const { primaryKey, fallbackKey } = resolveGroqKeys(apiKey, userEmail);
-      return new GroqAdapter(primaryKey, undefined, fallbackKey);
+    if (selected === "anthropic" || selected === "claude") {
+      if (resolvedKey || process.env.ANTHROPIC_API_KEY) {
+        return new AnthropicAdapter(resolvedKey, resolvedModel);
+      }
+    }
+
+    if (
+      selected === "openai" ||
+      selected === "deepseek" ||
+      selected === "mistral" ||
+      selected === "xai" ||
+      selected === "together" ||
+      selected === "openai_compatible"
+    ) {
+      const envFallback =
+        selected === "openai"
+          ? process.env.OPENAI_API_KEY
+          : selected === "deepseek"
+          ? process.env.DEEPSEEK_API_KEY
+          : selected === "mistral"
+          ? process.env.MISTRAL_API_KEY
+          : selected === "xai"
+          ? process.env.XAI_API_KEY
+          : undefined;
+      const finalKey = resolvedKey || envFallback;
+      if (finalKey) {
+        return new OpenAiCompatibleAdapter({
+          providerId: selected,
+          apiKey: finalKey,
+          baseUrl: resolvedBaseUrl,
+          model: resolvedModel,
+        });
+      }
+    }
+
+    if (selected === "groq" && (resolvedKey || process.env.GROQ_API_KEY || process.env.GROQ_API_KEY_FALLBACK)) {
+      const { primaryKey, fallbackKey } = resolveGroqKeys(resolvedKey, userEmail);
+      return new GroqAdapter(primaryKey, resolvedModel, fallbackKey);
     }
 
     if (selected === "openrouter") {
       const key =
-        apiKey ||
+        resolvedKey ||
         (role === "parser"
           ? process.env.OPENROUTER_API_KEY_PARSER || process.env.OPENROUTER_API_KEY
           : role === "reasoning"
@@ -148,12 +192,12 @@ export class ProviderFactory {
             process.env.OPENROUTER_API_KEY_PARSER);
 
       if (key) {
-        return new OpenRouterAdapter(key, undefined, role);
+        return new OpenRouterAdapter(key, resolvedModel, role);
       }
     }
 
-    if (selected === "gemini" && (apiKey || process.env.GEMINI_API_KEY)) {
-      return new GeminiAdapter(apiKey);
+    if (selected === "gemini" && (resolvedKey || process.env.GEMINI_API_KEY)) {
+      return new GeminiAdapter(resolvedKey, resolvedModel);
     }
 
     // Default to zero-cost, reliable, deterministic local adapter

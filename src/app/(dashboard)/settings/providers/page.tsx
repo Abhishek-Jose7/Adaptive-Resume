@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Key, ShieldCheck, CheckCircle2, AlertCircle, Trash2, RefreshCw } from "lucide-react";
 import { SettingsNav } from "@/components/settings/SettingsNav";
 import { InlineSpinner, ShimmerBar } from "@/components/ui/LoadingSkeletons";
 import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
+import { AI_PROVIDER_CATALOG, getProviderCatalogEntry } from "@/lib/ai/providerCatalog";
 
 interface CredentialSummary {
   id: string;
@@ -19,16 +20,23 @@ interface CredentialSummary {
 export default function ProvidersSettingsPage() {
   const [credentials, setCredentials] = useState<CredentialSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedProvider, setSelectedProvider] = useState("gemini");
+  const [selectedProvider, setSelectedProvider] = useState("anthropic");
   const [apiKey, setApiKey] = useState("");
+  const [customModel, setCustomModel] = useState("");
+  const [customBaseUrl, setCustomBaseUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const requestCredentials = async (init?: RequestInit) =>
-    fetchWithTimeout("/api/v1/provider-credentials", init, 15_000);
+  const selectedCatalog = getProviderCatalogEntry(selectedProvider) || AI_PROVIDER_CATALOG[0];
 
-  const fetchCredentials = async (signal?: AbortSignal) => {
+  const requestCredentials = useCallback(
+    (init?: RequestInit) =>
+      fetchWithTimeout("/api/v1/provider-credentials", init, 15_000),
+    []
+  );
+
+  const fetchCredentials = useCallback(async (signal?: AbortSignal) => {
     try {
       const res = await requestCredentials({ signal });
       if (res.ok && !signal?.aborted) {
@@ -44,7 +52,7 @@ export default function ProvidersSettingsPage() {
         setLoading(false);
       }
     }
-  };
+  }, [requestCredentials]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,7 +60,7 @@ export default function ProvidersSettingsPage() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [fetchCredentials]);
 
   const handleSaveCredential = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,12 +73,22 @@ export default function ProvidersSettingsPage() {
       const res = await requestCredentials({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: selectedProvider, apiKey }),
+        body: JSON.stringify({
+          provider: selectedProvider,
+          apiKey,
+          model: customModel.trim() || undefined,
+          baseUrl: customBaseUrl.trim() || undefined,
+        }),
       });
 
       if (res.ok) {
-        setStatusMessage({ type: "success", text: `${selectedProvider} key saved and encrypted.` });
+        setStatusMessage({
+          type: "success",
+          text: `${selectedCatalog.label} key saved and encrypted.`,
+        });
         setApiKey("");
+        setCustomModel("");
+        setCustomBaseUrl("");
         await fetchCredentials();
       } else {
         const err = await res.json();
@@ -206,7 +224,9 @@ export default function ProvidersSettingsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[14px] font-bold capitalize text-[#10241c]">{cred.provider}</span>
+                        <span className="text-[14px] font-bold text-[#10241c]">
+                          {getProviderCatalogEntry(cred.provider)?.label || cred.provider}
+                        </span>
                         <span
                           className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
                             cred.isValid
@@ -263,32 +283,69 @@ export default function ProvidersSettingsPage() {
           <form onSubmit={handleSaveCredential} className="space-y-4">
             <div>
               <label className="block text-[11.5px] font-bold text-[#10241c] uppercase tracking-wide mb-1.5">
-                Provider
+                AI Provider
               </label>
               <select
                 value={selectedProvider}
-                onChange={(e) => setSelectedProvider(e.target.value)}
+                onChange={(e) => {
+                  setSelectedProvider(e.target.value);
+                  setCustomBaseUrl("");
+                }}
                 className="w-full h-10 px-3 text-[13px] rounded border border-[rgba(16,36,28,0.2)] bg-white text-[#10241c] focus:outline-none focus:border-[#a98452]"
               >
-                <option value="gemini">Google Gemini</option>
-                <option value="groq">Groq</option>
-                <option value="openai_compatible">OpenAI-compatible endpoint</option>
+                {AI_PROVIDER_CATALOG.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
+              <p className="mt-1 text-[11px] text-[#536259]">{selectedCatalog.helperText}</p>
             </div>
+
+            {selectedCatalog.supportsCustomBaseUrl && (
+              <div>
+                <label className="block text-[11.5px] font-bold text-[#10241c] uppercase tracking-wide mb-1.5">
+                  Endpoint Base URL *
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://api.your-provider.com/v1"
+                  value={customBaseUrl}
+                  onChange={(e) => setCustomBaseUrl(e.target.value)}
+                  required={selectedCatalog.requiresBaseUrl}
+                  className="w-full h-10 px-3 text-[13px] font-mono rounded border border-[rgba(16,36,28,0.2)] bg-white text-[#10241c] focus:outline-none focus:border-[#a98452]"
+                />
+              </div>
+            )}
 
             <div>
               <label className="block text-[11.5px] font-bold text-[#10241c] uppercase tracking-wide mb-1.5">
-                API key
+                API key *
               </label>
               <input
                 type="password"
-                placeholder="Paste the key"
+                placeholder={selectedCatalog.keyPlaceholder}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 required
                 className="w-full h-10 px-3 text-[13px] font-mono rounded border border-[rgba(16,36,28,0.2)] bg-white text-[#10241c] focus:outline-none focus:border-[#a98452]"
               />
             </div>
+
+            {selectedCatalog.supportsCustomModel && (
+              <div>
+                <label className="block text-[11.5px] font-bold text-[#10241c] uppercase tracking-wide mb-1.5">
+                  Model ID <span className="font-normal lowercase text-[#536259]">(optional · default {selectedCatalog.defaultModel})</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder={selectedCatalog.defaultModel}
+                  value={customModel}
+                  onChange={(e) => setCustomModel(e.target.value)}
+                  className="w-full h-10 px-3 text-[13px] font-mono rounded border border-[rgba(16,36,28,0.2)] bg-white text-[#10241c] focus:outline-none focus:border-[#a98452]"
+                />
+              </div>
+            )}
 
             <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-[#536259]">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#315849]" strokeWidth={2} />

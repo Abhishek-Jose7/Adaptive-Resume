@@ -429,7 +429,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block font-mono text-[11px] font-bold uppercase tracking-wide text-[#10241c] mb-1.5">
-                    GitHub URL
+                    GitHub URL <span className="font-normal lowercase text-[#536259]">(optional · tech roles)</span>
                   </label>
                   <div className="relative">
                     <Github className="absolute left-3 top-2.5 h-4 w-4 text-[#7d847f]" />
@@ -437,7 +437,7 @@ export default function ProfilePage() {
                       type="url"
                       value={profile.githubUrl}
                       onChange={(e) => update("githubUrl", e.target.value)}
-                      placeholder="https://github.com/..."
+                      placeholder="Optional — https://github.com/..."
                       className="w-full h-10 pl-9 pr-3 rounded border border-[rgba(16,36,28,0.2)] bg-white text-[13px] text-[#10241c] focus:outline-none focus:border-[#a98452]"
                     />
                   </div>
@@ -445,7 +445,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block font-mono text-[11px] font-bold uppercase tracking-wide text-[#10241c] mb-1.5">
-                    Portfolio / Website
+                    Portfolio / Website / Other Link
                   </label>
                   <div className="relative">
                     <Globe2 className="absolute left-3 top-2.5 h-4 w-4 text-[#7d847f]" />

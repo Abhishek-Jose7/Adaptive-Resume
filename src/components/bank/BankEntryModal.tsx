@@ -3,7 +3,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { BankEntry, EntryType } from "@/types/bank";
 import { X, Sparkles, AlertTriangle } from "lucide-react";
-import { getEntryFormSuggestions } from "@/lib/services/vaultSuggestionService";
+import {
+  getEntryFormSuggestions,
+  parseSkillTokensInput,
+  suggestRelatedSkillsFromExisting,
+} from "@/lib/services/vaultSuggestionService";
 
 interface BankEntryModalProps {
   isOpen: boolean;
@@ -547,6 +551,53 @@ export function BankEntryModal({
                 rows={config.bulletsAsSkills ? 3 : 4}
                 className="w-full border rounded-lg p-2 text-sm focus:ring-1 focus:ring-stamp"
               />
+              {config.bulletsAsSkills && (() => {
+                const { tokensToAdd } = parseSkillTokensInput(bulletsText, []);
+                const relatedSkills = suggestRelatedSkillsFromExisting({
+                  existingEntries: filteredVaultEntries,
+                  draftText: bulletsText,
+                  limit: 10,
+                });
+                const combinedHints = Array.from(
+                  new Set([
+                    ...suggestions.contextTechHints,
+                    ...relatedSkills,
+                  ])
+                )
+                  .filter((h) => !tokensToAdd.some((t) => t.toLowerCase() === h.toLowerCase()))
+                  .slice(0, 10);
+
+                return (
+                  <div className="mt-2 space-y-2">
+                    {tokensToAdd.length > 0 && (
+                      <div className="rounded border border-stamp/30 bg-paper px-2.5 py-1.5 text-[11px]">
+                        <span className="font-semibold text-ink">
+                          Will save {tokensToAdd.length} individual skill{tokensToAdd.length === 1 ? "" : "s"}:
+                        </span>{" "}
+                        <span className="text-graphite">{tokensToAdd.join(" · ")}</span>
+                      </div>
+                    )}
+                    {combinedHints.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-rule bg-paper-alt p-2.5">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-graphite">
+                          <Sparkles className="h-3 w-3 text-stamp" />
+                          Suggested from your existing skills:
+                        </span>
+                        {combinedHints.map((tool) => (
+                          <button
+                            key={tool}
+                            type="button"
+                            onClick={() => appendTechChip(tool)}
+                            className="rounded border border-rule bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-stamp hover:text-stamp"
+                          >
+                            + {tool}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 

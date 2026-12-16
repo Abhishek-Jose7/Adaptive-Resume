@@ -1,8 +1,14 @@
 import { db } from "../db/client";
 import { providerCredentials, auditEvents } from "../db/schema";
-import { eq, and, asc, gt, ne } from "drizzle-orm";
+import { eq, and, asc, desc, gt, ne } from "drizzle-orm";
 import { EncryptionService } from "../crypto/encryption";
 import { ProviderFactory } from "../ai/providerFactory";
+import type { LlmProvider } from "../ai/providerInterface";
+import {
+  deserializeByokPayload,
+  getProviderCatalogEntry,
+  serializeByokPayload,
+} from "../ai/providerCatalog";
 
 export interface StoredCredentialSummary {
   id: string;
@@ -12,6 +18,24 @@ export interface StoredCredentialSummary {
   lastTestedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+function validateOptionalBaseUrl(raw?: string | null): string | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    throw new Error("Custom Base URL must be a valid https:// URL.");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("Base URL must start with https:// or http://.");
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === "169.254.169.254" || host.startsWith("169.254.")) {
+    throw new Error("Metadata IP addresses are blocked for security.");
+  }
+  return parsed.toString().replace(/\/+$/, "");
 }
 
 export class CredentialService {
@@ -40,12 +64,34 @@ export class CredentialService {
    * Stores an encrypted BYOK API key with unique AES-256-GCM nonce
    * PRD Section 7.5 & 11.2
    */
-  static async storeCredential(userId: string, provider: string, apiKey: string) {
+  static async storeCredential(
+    userId: string,
+    provider: string,
+    apiKey: string,
+    options?: { baseUrl?: string; model?: string }
+  ) {
+    const cleanProvider = provider.trim().toLowerCase();
+    const catalog = getProviderCatalogEntry(cleanProvider);
+    if (!catalog) {
+      throw new Error(`Unsupported provider "${provider}".`);
+    }
+
     const trimmedKey = apiKey.trim();
     if (!trimmedKey) throw new Error("API key cannot be empty");
 
+    const baseUrl = validateOptionalBaseUrl(options?.baseUrl);
+    if (catalog.requiresBaseUrl && !baseUrl) {
+      throw new Error("Base URL is required for custom OpenAI-compatible providers.");
+    }
+    const model = options?.model?.trim() || undefined;
+
     const last4 = trimmedKey.slice(-4);
-    const { ciphertext, nonce, keyVersion } = EncryptionService.encrypt(trimmedKey);
+    const payloadString = serializeByokPayload({
+      apiKey: trimmedKey,
+      baseUrl,
+      model,
+    });
+    const { ciphertext, nonce, keyVersion } = EncryptionService.encrypt(payloadString);
 
     const id = `cred_${crypto.randomUUID()}`;
     const now = new Date();
@@ -56,7 +102,7 @@ export class CredentialService {
       .values({
         id,
         userId,
-        provider,
+        provider: cleanProvider,
         encryptedApiKey: ciphertext,
         keyNonce: nonce,
         keyVersion,
@@ -92,14 +138,14 @@ export class CredentialService {
       action: "byok_added",
       resourceType: "provider_credential",
       resourceId: stored.id,
-      metadataJson: { provider, last4, keyVersion },
+      metadataJson: { provider: cleanProvider, last4, keyVersion, hasCustomModel: Boolean(model) },
     });
 
     return stored;
   }
 
   /**
-   * Decrypts and retrieves stored API key for server-side AI execution
+   * Decrypts and retrieves stored API key payload for server-side AI execution
    */
   static async getDecryptedKey(userId: string, provider: string): Promise<string | null> {
     const creds = await db
@@ -120,6 +166,46 @@ export class CredentialService {
       nonce: cred.keyNonce,
       keyVersion: cred.keyVersion,
     });
+  }
+
+  /**
+   * Resolves a user's active BYOK provider (e.g. Claude, OpenAI, Gemini, DeepSeek, Custom)
+   * or falls back seamlessly to platform defaults.
+   */
+  static async resolveUserPreferredProvider(
+    userId: string,
+    role: "parser" | "reasoning" | "generic" = "reasoning",
+    userEmail?: string | null
+  ): Promise<LlmProvider> {
+    const creds = await db
+      .select({
+        provider: providerCredentials.provider,
+        encryptedApiKey: providerCredentials.encryptedApiKey,
+        keyNonce: providerCredentials.keyNonce,
+        keyVersion: providerCredentials.keyVersion,
+      })
+      .from(providerCredentials)
+      .where(and(eq(providerCredentials.userId, userId), eq(providerCredentials.isValid, true)))
+      .orderBy(desc(providerCredentials.updatedAt))
+      .limit(1);
+
+    if (creds.length > 0) {
+      try {
+        const decrypted = EncryptionService.decrypt({
+          ciphertext: creds[0].encryptedApiKey,
+          nonce: creds[0].keyNonce,
+          keyVersion: creds[0].keyVersion,
+        });
+        const decoded = deserializeByokPayload(decrypted);
+        if (decoded.apiKey) {
+          return ProviderFactory.getProvider(creds[0].provider, decrypted, role, userEmail);
+        }
+      } catch {
+        // Fall through cleanly if credential cannot decrypt
+      }
+    }
+
+    return ProviderFactory.getProvider(undefined, undefined, role, userEmail);
   }
 
   /**

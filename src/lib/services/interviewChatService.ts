@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ProviderFactory } from "@/lib/ai/providerFactory";
 import type { LlmProvider } from "@/lib/ai/providerInterface";
+import { CredentialService } from "./credentialService";
 import type { BankEntry } from "@/types/bank";
 import { personalizeRoleFitText } from "@/lib/services/roleFitComparisonService";
 import { ROLE_FIT_TAXONOMY, extractRoleTitleFromJd } from "@/lib/scoring/roleFitInsight";
@@ -601,6 +602,7 @@ export class InterviewChatService {
    * with instant deterministic fallback if offline or rate-limited.
    */
   static async respond(params: {
+    userId?: string;
     userEmail?: string | null;
     entries: BankEntry[];
     action: InterviewChatAction;
@@ -640,7 +642,13 @@ export class InterviewChatService {
 
     const provider =
       params.providerOverride ||
-      ProviderFactory.getReasoningProvider(undefined, undefined, params.userEmail);
+      (params.userId
+        ? await CredentialService.resolveUserPreferredProvider(
+            params.userId,
+            "reasoning",
+            params.userEmail
+          )
+        : ProviderFactory.getReasoningProvider(undefined, undefined, params.userEmail));
     const isLocalProvider =
       provider.name === "local-deterministic" || provider.name === "local_deterministic";
     if (isLocalProvider) {

@@ -29,6 +29,8 @@ import {
   type RoleSkillSuggestions,
 } from "@/lib/scoring/roleFitInsight";
 import { SuggestedSkillsPanel } from "@/components/skills/SuggestedSkillsPanel";
+import { JdPdfUploadButton } from "@/components/jobs/JdPdfUploadButton";
+import { X, Link2 } from "lucide-react";
 import {
   adaptSummaryForRole,
   extractCanonicalJdKeywords,
@@ -88,14 +90,29 @@ export function FigmaDashboardView() {
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [tailorError, setTailorError] = useState<string | null>(null);
   const [creatingResume, setCreatingResume] = useState(false);
+  const [profileLinksState, setProfileLinksState] = useState<{
+    loaded: boolean;
+    linkedinUrl: string;
+    githubUrl: string;
+    portfolioUrl: string;
+    headline: string;
+  }>({
+    loaded: false,
+    linkedinUrl: "",
+    githubUrl: "",
+    portfolioUrl: "",
+    headline: "",
+  });
+  const [linksReminderDismissed, setLinksReminderDismissed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const loadDashboardData = useCallback(async (forceRefresh = false) => {
     try {
       setVaultError(null);
-      const [bankRes, resumesRes] = await Promise.allSettled([
+      const [bankRes, resumesRes, meRes] = await Promise.allSettled([
         fetchBankEntriesCached({ forceRefresh }),
         fetchResumesCached<ResumeListItem>({ forceRefresh }),
+        fetchMeCached<Record<string, any>>({ forceRefresh }),
       ]);
 
       if (bankRes.status === "fulfilled" && bankRes.value?.items) {
@@ -108,6 +125,15 @@ export function FigmaDashboardView() {
         setResumes(list);
         setCachedResumesList(list);
       }
+      if (meRes.status === "fulfilled" && meRes.value) {
+        setProfileLinksState({
+          loaded: true,
+          linkedinUrl: meRes.value.linkedinUrl || "",
+          githubUrl: meRes.value.githubUrl || "",
+          portfolioUrl: meRes.value.portfolioUrl || "",
+          headline: meRes.value.headline || "",
+        });
+      }
     } catch {
       setVaultError("Unable to sync Career Vault right now. Your saved data is safe.");
     } finally {
@@ -117,6 +143,13 @@ export function FigmaDashboardView() {
 
   useEffect(() => {
     let isMounted = true;
+    try {
+      if (window.sessionStorage.getItem("ar_dismiss_links_reminder_v1") === "1") {
+        setLinksReminderDismissed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
 
     // Instant hydration from cached snapshot so returning to Overview never flashes "Upload resume first"
     const cachedVault = getCachedVaultSnapshot();
@@ -660,6 +693,20 @@ export function FigmaDashboardView() {
     .reduce((acc, e) => acc + (e.bullets?.length || 0), 0);
   const totalFacts = skillsCount + projectsCount + rolesCount + metricsCount;
   const showOnboardingPrompt = !loading && !vaultError && totalFacts === 0;
+  const hasPopulatedVault = totalFacts > 0;
+
+  const missingLinkedin = profileLinksState.loaded && !profileLinksState.linkedinUrl.trim();
+  const missingPortfolio = profileLinksState.loaded && !profileLinksState.portfolioUrl.trim();
+  const missingGithub = profileLinksState.loaded && !profileLinksState.githubUrl.trim();
+  const showProfileLinksReminder =
+    profileLinksState.loaded &&
+    !linksReminderDismissed &&
+    (missingLinkedin || missingPortfolio || missingGithub);
+
+  const isTechProfileHint =
+    /engineer|developer|software|data|ml|ai|devops|cloud|backend|frontend|full[- ]?stack|cs|computer/i.test(
+      profileLinksState.headline
+    ) || projectsCount > 0;
 
   // Real recent facts to display in Vault Foundation panel (most current roles/projects first)
   const displayFacts = [...bankEntries]
@@ -667,87 +714,138 @@ export function FigmaDashboardView() {
     .sort(compareReverseChronological)
     .slice(0, 2);
 
-  return (
-    <>
-      {/* Welcome Card — never show "Upload resume first" once Career Vault has saved facts, while reading, or on fetch error */}
-      <div className="welcome-card">
-        <div>
-          <span>
-            {loading && totalFacts === 0
-              ? "CAREER VAULT · LOADING YOUR RECORD"
-              : vaultError && totalFacts === 0
-                ? "CAREER VAULT · CONNECTION ISSUE"
-                : totalFacts > 0
-                  ? `CAREER VAULT · ${totalFacts} VERIFIED FACTS`
-                  : "STEP 1 · BUILD YOUR CAREER VAULT FIRST"}
-          </span>
-          {showOnboardingPrompt ? (
-            <>
-              <h2>
-                Upload your resume first.
-                <br />
-                <em>We’ll adapt your real facts.</em>
-              </h2>
-              <p>
-                Before tailoring resumes, your Career Vault needs your real projects, skills, and experience.
-                Upload your resume or paste career details once—we’ll adapt your verified facts for any job with zero hallucinations.
-              </p>
-            </>
-          ) : vaultError && totalFacts === 0 ? (
-            <>
-              <h2>
-                Your records are safe.
-                <br />
-                <em>Retry syncing Vault.</em>
-              </h2>
-              <p>{vaultError}</p>
-            </>
-          ) : (
-            <>
-              <h2>
-                Your experience is ready.
-                <br />
-                <em>Where are we applying?</em>
-              </h2>
-              <p>
-                {loading && totalFacts === 0
-                  ? "Loading your verified Career Vault records…"
-                  : "Paste a job description and we’ll find your strongest, most relevant evidence."}
-              </p>
-            </>
-          )}
-        </div>
+  const welcomeCardBlock = (
+    <div className="welcome-card">
+      <div>
+        <span>
+          {loading && totalFacts === 0
+            ? "CAREER VAULT · LOADING YOUR RECORD"
+            : vaultError && totalFacts === 0
+              ? "CAREER VAULT · CONNECTION ISSUE"
+              : totalFacts > 0
+                ? `CAREER VAULT · ${totalFacts} VERIFIED FACTS`
+                : "STEP 1 · BUILD YOUR CAREER VAULT FIRST"}
+        </span>
         {showOnboardingPrompt ? (
-          <Link href="/bank/intake" className="welcome-cta">
-            Upload resume to Vault <FigmaIcon name="arrow" />
-          </Link>
+          <>
+            <h2>
+              Upload your resume first.
+              <br />
+              <em>We’ll adapt your real facts.</em>
+            </h2>
+            <p>
+              Before tailoring resumes, your Career Vault needs your real projects, skills, and experience.
+              Upload your resume or paste career details once—we’ll adapt your verified facts for any job with zero hallucinations.
+            </p>
+          </>
         ) : vaultError && totalFacts === 0 ? (
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true);
-              void loadDashboardData(true);
-            }}
-          >
-            Retry syncing Vault <FigmaIcon name="arrow" />
-          </button>
+          <>
+            <h2>
+              Your records are safe.
+              <br />
+              <em>Retry syncing Vault.</em>
+            </h2>
+            <p>{vaultError}</p>
+          </>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              const el = document.getElementById("job-input");
-              el?.focus();
-              el?.scrollIntoView({ behavior: "smooth", block: "center" });
-            }}
-          >
-            Tailor a new resume <FigmaIcon name="arrow" />
-          </button>
+          <>
+            <h2>
+              Your experience is ready.
+              <br />
+              <em>Where are we applying?</em>
+            </h2>
+            <p>
+              {loading && totalFacts === 0
+                ? "Loading your verified Career Vault records…"
+                : "Paste or upload any job description above to check match strength and generate a tailored resume."}
+            </p>
+          </>
         )}
-        <div className="welcome-graphic">
-          <span>{totalFacts > 0 ? totalFacts : loading ? "···" : vaultError ? "!" : "0"}</span>
-          <small>{totalFacts > 0 ? "TRUTHS" : loading ? "SYNC" : vaultError ? "RETRY" : "START"}</small>
+      </div>
+      {showOnboardingPrompt ? (
+        <Link href="/bank/intake" className="welcome-cta">
+          Upload resume to Vault <FigmaIcon name="arrow" />
+        </Link>
+      ) : vaultError && totalFacts === 0 ? (
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            void loadDashboardData(true);
+          }}
+        >
+          Retry syncing Vault <FigmaIcon name="arrow" />
+        </button>
+      ) : (
+        <Link href="/bank" className="welcome-cta">
+          Manage Career Vault <FigmaIcon name="arrow" />
+        </Link>
+      )}
+      <div className="welcome-graphic">
+        <span>{totalFacts > 0 ? totalFacts : loading ? "···" : vaultError ? "!" : "0"}</span>
+        <small>{totalFacts > 0 ? "TRUTHS" : loading ? "SYNC" : vaultError ? "RETRY" : "START"}</small>
+      </div>
+    </div>
+  );
+
+  const profileLinksReminderBlock = showProfileLinksReminder ? (
+    <div className="mb-4 rounded-lg border border-[#a98452]/40 bg-[#faf8f2] px-4 py-3 text-[#10241c] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-start gap-2.5 min-w-0">
+        <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#a98452]" />
+        <div className="min-w-0">
+          <p className="text-[13px] font-bold text-[#10241c]">
+            Add your profile links for clickable resumes
+          </p>
+          <p className="mt-0.5 text-[12px] leading-snug text-[#536259]">
+            {[
+              missingLinkedin ? "LinkedIn" : null,
+              missingPortfolio ? "Portfolio / Website / Other Links" : null,
+              missingGithub
+                ? isTechProfileHint
+                  ? "GitHub (optional)"
+                  : "GitHub (optional — for tech & code roles only)"
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            {missingLinkedin || missingPortfolio
+              ? "not set yet. Add them once to include clickable links on your resumes."
+              : "is optional if you're in a non-technical role."}
+          </p>
         </div>
       </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <Link
+          href="/profile"
+          className="inline-flex items-center gap-1 rounded bg-[#10241c] px-3 py-1.5 text-[11.5px] font-bold text-[#eee9df] hover:opacity-90"
+        >
+          Add links <FigmaIcon name="arrow" size={14} />
+        </Link>
+        <button
+          type="button"
+          onClick={() => {
+            setLinksReminderDismissed(true);
+            try {
+              window.sessionStorage.setItem("ar_dismiss_links_reminder_v1", "1");
+            } catch {
+              // Ignore storage errors
+            }
+          }}
+          className="p-1.5 text-[#536259] hover:text-[#10241c]"
+          aria-label="Dismiss links reminder"
+          title="Dismiss"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      {/* If user already has Career Vault experience, prioritize Target a Job on top */}
+      {!hasPopulatedVault && welcomeCardBlock}
+      {profileLinksReminderBlock}
 
       {/* Dashboard Grid: Target a Job & Career Vault Foundation */}
       <div className="dashboard-grid">
@@ -765,14 +863,27 @@ export function FigmaDashboardView() {
             <>
               {showOnboardingPrompt && (
                 <div className="mb-3 rounded border border-[#a98452]/30 bg-[#fdfaf3] p-3 text-[12.5px] leading-relaxed text-[#10241c]">
-                  <strong>Notice:</strong> Please upload your resume or add experience in the Career Vault first. Once facts are saved, paste any job post here to match against your verified experience.
+                  <strong>Notice:</strong> Please upload your resume or add experience in the Career Vault first. Once facts are saved, paste or upload any job post here to match against your verified experience.
                 </div>
               )}
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] text-[#536259]">
+                  Paste the job description or upload a JD PDF / DOCX:
+                </span>
+                <JdPdfUploadButton
+                  compact
+                  label="Upload JD PDF"
+                  onExtractedText={(text) => {
+                    setJobText(text);
+                    setTailorError(null);
+                  }}
+                />
+              </div>
               <textarea
                 id="job-input"
                 value={jobText}
                 onChange={(e) => setJobText(e.target.value)}
-                placeholder="Paste the job description here…&#10;&#10;Tip: include responsibilities and requirements for a more precise match."
+                placeholder="Paste the job description here, or upload a JD PDF above…&#10;&#10;Tip: include responsibilities and requirements for a more precise match."
               />
               {tailorError && (
                 <div className="mb-3 rounded border border-red-700/25 bg-red-50/70 px-3 py-2 text-[12.5px] font-medium text-red-900">
@@ -1186,6 +1297,8 @@ export function FigmaDashboardView() {
           </Link>
         </section>
       </div>
+
+      {hasPopulatedVault && <div className="mt-5">{welcomeCardBlock}</div>}
 
       {/* Recent Resumes */}
       <section className="recent-section">

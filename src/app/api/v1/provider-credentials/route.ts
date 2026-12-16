@@ -25,13 +25,16 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { provider, apiKey } = body;
+    const { provider, apiKey, baseUrl, model } = body;
 
     if (!provider || !apiKey) {
       return errorResponse("VALIDATION_ERROR", "provider and apiKey are required", 400);
     }
 
-    const stored = await CredentialService.storeCredential(userId, provider, apiKey);
+    const stored = await CredentialService.storeCredential(userId, provider, apiKey, {
+      baseUrl,
+      model,
+    });
     return successResponse(stored, 201);
   } catch (err: any) {
     return errorResponse("INTERNAL_ERROR", err.message, 500);

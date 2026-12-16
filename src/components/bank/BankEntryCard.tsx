@@ -4,7 +4,7 @@ import React, { useState, useMemo } from "react";
 import { BankEntry, AchievementBullet } from "@/types/bank";
 import { BulletEditor } from "./BulletEditor";
 import { Plus, Trash2, Edit, AlertTriangle, Sparkles, ArrowUp, ArrowDown } from "lucide-react";
-import { getBulletSuggestions } from "@/lib/services/vaultSuggestionService";
+import { getBulletSuggestions, parseSkillTokensInput } from "@/lib/services/vaultSuggestionService";
 
 interface BankEntryCardProps {
   entry: BankEntry;
@@ -14,6 +14,7 @@ interface BankEntryCardProps {
   onEdit: (entry: BankEntry) => void;
   onDelete: (id: string) => Promise<void>;
   onAddBullet: (entryId: string, text: string) => Promise<void>;
+  onAddBullets?: (entryId: string, texts: string[]) => Promise<void>;
   onUpdateBullet: (bulletId: string, updated: Partial<AchievementBullet>) => Promise<void>;
   onDeleteBullet: (bulletId: string) => Promise<void>;
   onReorderBullets?: (entryId: string, bulletIds: string[]) => Promise<void>;
@@ -43,6 +44,7 @@ export function BankEntryCard({
   onEdit,
   onDelete,
   onAddBullet,
+  onAddBullets,
   onUpdateBullet,
   onDeleteBullet,
   onReorderBullets,
@@ -75,11 +77,37 @@ export function BankEntryCard({
     });
   };
 
+  const parsedSkillPreview = useMemo(() => {
+    if (!isAddingBullet || entry.entryType !== "skill_group") {
+      return { tokensToAdd: [] as string[], duplicateCount: 0 };
+    }
+    return parseSkillTokensInput(
+      newBulletText,
+      (entry.bullets || []).map((b) => b.text)
+    );
+  }, [isAddingBullet, entry.entryType, entry.bullets, newBulletText]);
+
   const handleAddBulletSubmit = async () => {
     if (!newBulletText.trim()) return;
     setLoading(true);
     try {
-      await onAddBullet(entry.id, newBulletText.trim());
+      if (entry.entryType === "skill_group") {
+        const tokens = parsedSkillPreview.tokensToAdd;
+        if (tokens.length === 0) {
+          setNewBulletText("");
+          setIsAddingBullet(false);
+          return;
+        }
+        if (onAddBullets) {
+          await onAddBullets(entry.id, tokens);
+        } else {
+          for (const tok of tokens) {
+            await onAddBullet(entry.id, tok);
+          }
+        }
+      } else {
+        await onAddBullet(entry.id, newBulletText.trim());
+      }
       setNewBulletText("");
       setIsAddingBullet(false);
     } finally {
@@ -266,7 +294,7 @@ export function BankEntryCard({
               onChange={(e) => setNewBulletText(e.target.value)}
               placeholder={
                 entry.entryType === "skill_group"
-                  ? "e.g., TypeScript, FastAPI, PostgreSQL"
+                  ? "Type one or many skills separated by commas or new lines (e.g. TypeScript, FastAPI, PostgreSQL) — each saves individually"
                   : "Led the migration of the billing worker to a queue, cutting retry failures from 4% to 0.3%"
               }
               rows={entry.entryType === "skill_group" ? 2 : 3}
@@ -274,24 +302,78 @@ export function BankEntryCard({
               autoFocus
             />
 
+            {entry.entryType === "skill_group" &&
+              (parsedSkillPreview.tokensToAdd.length > 0 || parsedSkillPreview.duplicateCount > 0) && (
+                <div className="rounded border border-stamp/30 bg-paper px-2.5 py-2 space-y-1.5">
+                  {parsedSkillPreview.tokensToAdd.length > 0 ? (
+                    <>
+                      <p className="text-[11px] font-semibold text-ink">
+                        Will save {parsedSkillPreview.tokensToAdd.length} individual skill
+                        {parsedSkillPreview.tokensToAdd.length === 1 ? "" : "s"}:
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {parsedSkillPreview.tokensToAdd.map((sk) => (
+                          <span
+                            key={sk}
+                            className="rounded border border-rule bg-sheet px-2 py-0.5 text-[11px] font-medium text-ink"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-graphite">
+                      All entered skills are already in this group.
+                    </p>
+                  )}
+                  {parsedSkillPreview.duplicateCount > 0 && parsedSkillPreview.tokensToAdd.length > 0 && (
+                    <p className="text-[10.5px] text-graphite">
+                      Skipped {parsedSkillPreview.duplicateCount} duplicate skill
+                      {parsedSkillPreview.duplicateCount === 1 ? "" : "s"} already in this group.
+                    </p>
+                  )}
+                </div>
+              )}
+
             {bulletSuggestions &&
               (bulletSuggestions.evidencedSkillsToAdd.length > 0 ||
+                bulletSuggestions.relatedSkillsToAdd.length > 0 ||
                 bulletSuggestions.draftSuggestions.length > 0 ||
                 bulletSuggestions.vaultContextTools.length > 0 ||
                 bulletSuggestions.metricHint) && (
-                <div className="rounded border border-rule bg-paper px-2.5 py-2 space-y-1.5">
+                <div className="rounded border border-rule bg-paper px-2.5 py-2 space-y-2">
                   {bulletSuggestions.evidencedSkillsToAdd.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-graphite">
                         <Sparkles className="h-3 w-3 text-stamp" />
-                        From your existing roles & projects:
+                        From your roles &amp; projects:
                       </span>
                       {bulletSuggestions.evidencedSkillsToAdd.map((skill) => (
                         <button
                           key={skill}
                           type="button"
                           onClick={() => appendSuggestedToken(skill)}
-                          className="rounded border border-rule bg-paper-alt px-1.5 py-0.5 text-[11px] text-ink hover:border-stamp hover:text-stamp"
+                          className="rounded border border-rule bg-paper-alt px-2 py-0.5 text-[11px] font-medium text-ink hover:border-stamp hover:text-stamp"
+                        >
+                          + {skill}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {bulletSuggestions.relatedSkillsToAdd.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-graphite">
+                        <Sparkles className="h-3 w-3 text-stamp" />
+                        Suggested from your existing skills:
+                      </span>
+                      {bulletSuggestions.relatedSkillsToAdd.map((skill) => (
+                        <button
+                          key={skill}
+                          type="button"
+                          onClick={() => appendSuggestedToken(skill)}
+                          className="rounded border border-rule bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-stamp hover:text-stamp"
                         >
                           + {skill}
                         </button>
@@ -341,10 +423,20 @@ export function BankEntryCard({
             <div className="flex gap-2">
               <button
                 onClick={handleAddBulletSubmit}
-                disabled={loading || !newBulletText.trim()}
+                disabled={
+                  loading ||
+                  !newBulletText.trim() ||
+                  (entry.entryType === "skill_group" && parsedSkillPreview.tokensToAdd.length === 0)
+                }
                 className="btn btn-primary btn-sm"
               >
-                {loading ? "Saving" : entry.entryType === "skill_group" ? "Save skill" : "Save bullet"}
+                {loading
+                  ? "Saving"
+                  : entry.entryType === "skill_group"
+                    ? parsedSkillPreview.tokensToAdd.length > 1
+                      ? `Save ${parsedSkillPreview.tokensToAdd.length} skills`
+                      : "Save skill"
+                    : "Save bullet"}
               </button>
               <button
                 onClick={() => {

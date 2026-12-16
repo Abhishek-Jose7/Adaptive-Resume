@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Analytics } from "@vercel/analytics/react";
+import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import {
   Instrument_Sans,
   DM_Mono,
@@ -50,6 +51,27 @@ export const metadata: Metadata = {
   title: "Adaptive Resume — One honest career. Every right version.",
   description:
     "Turn your real projects, internships and skills into a resume that speaks directly to every job—without inventing a single thing.",
+  manifest: "/manifest.webmanifest",
+  applicationName: "Adaptive Resume",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Adaptive Resume",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#10241c",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -88,6 +110,7 @@ export default function RootLayout({
         className={`${instrumentSans.variable} ${dmMono.variable} ${newsreader.variable} ${caveat.variable} ${patrickHand.variable}`}
       >
         <body className="min-h-screen antialiased bg-[var(--cream)] text-[var(--ink)] font-sans">
+          <PwaRegistrar />
           {children}
           <Analytics />
         </body>

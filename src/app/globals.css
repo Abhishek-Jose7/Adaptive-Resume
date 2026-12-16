@@ -895,6 +895,8 @@ body {
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 .workspace-heading {
   display: flex;
@@ -1239,15 +1241,25 @@ body {
     display: none;
   }
 }
-@media (max-width: 650px) {
-  .workspace-heading {
-    margin-bottom: 16px;
-    padding-bottom: 14px;
-    gap: 12px;
-  }
+@media (max-width: 768px) {
   .workspace-top-tabs {
-    margin-bottom: 14px;
+    order: 1;
+    margin-bottom: 12px;
     gap: 16px;
+  }
+  .workspace-write-panel,
+  .workspace-history {
+    order: 2;
+  }
+  .workspace-heading {
+    order: 3;
+    margin-top: 20px;
+    margin-bottom: 0;
+    padding-top: 16px;
+    padding-bottom: 0;
+    border-bottom: 0;
+    border-top: 1px solid var(--rule, rgba(16, 36, 28, 0.17));
+    gap: 12px;
   }
   .workspace-pane {
     padding: 16px;

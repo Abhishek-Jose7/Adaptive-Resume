@@ -21,9 +21,143 @@ export interface BulletDraftSuggestion {
 
 export interface BulletSuggestions {
   evidencedSkillsToAdd: string[];
+  relatedSkillsToAdd: string[];
   vaultContextTools: string[];
   draftSuggestions: BulletDraftSuggestion[];
   metricHint: string | null;
+}
+
+const RELATED_SKILL_MAP: Array<{ match: RegExp; suggest: string[] }> = [
+  { match: /\breact(?:\.?js)?\b/i, suggest: ["TypeScript", "Next.js", "Tailwind CSS", "Redux", "GraphQL", "HTML5", "CSS3"] },
+  { match: /\bnext\.?js\b/i, suggest: ["React", "TypeScript", "Tailwind CSS", "Vercel", "PostgreSQL", "Node.js"] },
+  { match: /\btypescript\b/i, suggest: ["JavaScript", "Node.js", "React", "Next.js", "Vitest", "Playwright"] },
+  { match: /\bjavascript\b/i, suggest: ["TypeScript", "React", "Node.js", "HTML5", "CSS3", "REST APIs"] },
+  { match: /\bpython\b/i, suggest: ["SQL", "FastAPI", "Django", "Flask", "Pandas", "Docker", "Pytest"] },
+  { match: /\bfastapi|django|flask\b/i, suggest: ["Python", "PostgreSQL", "Redis", "Docker", "REST APIs", "Pydantic"] },
+  { match: /\bnode\.?js|express|nestjs\b/i, suggest: ["TypeScript", "PostgreSQL", "Redis", "REST APIs", "Docker", "GraphQL"] },
+  { match: /\bpostgresql|postgres|mysql|sqlite\b/i, suggest: ["SQL", "Redis", "Prisma ORM", "Database Indexing", "Query Optimization"] },
+  { match: /\bmongodb|nosql\b/i, suggest: ["Node.js", "Redis", "REST APIs", "Docker", "TypeScript"] },
+  { match: /\baws|google cloud|gcp|azure\b/i, suggest: ["Docker", "Kubernetes", "Terraform", "CI/CD", "Linux", "Monitoring"] },
+  { match: /\bdocker|kubernetes|k8s\b/i, suggest: ["CI/CD", "Linux", "AWS", "Terraform", "GitHub Actions"] },
+  { match: /\btensorflow|pytorch|scikit-learn|xgboost\b/i, suggest: ["Python", "Pandas", "NumPy", "RAG", "Hugging Face", "MLflow"] },
+  { match: /\bpandas|numpy|tableau|power bi\b/i, suggest: ["SQL", "Python", "Excel", "Data Visualization", "A/B Testing"] },
+  { match: /\bfigma|ui\/ux|sketch|adobe xd\b/i, suggest: ["Design Systems", "Prototyping", "User Research", "Wireframing", "Accessibility (WCAG)"] },
+  { match: /\bproduct management|agile|scrum|jira\b/i, suggest: ["Roadmapping", "A/B Testing", "PRDs", "SQL", "Stakeholder Alignment", "KPI Tracking"] },
+  { match: /\bexcel|financial modeling|accounting|finance\b/i, suggest: ["Financial Modeling", "SQL", "Tableau", "Power BI", "Forecasting", "Budgeting", "Variance Analysis"] },
+  { match: /\bmarketing|seo|copywriting|hubspot|crm\b/i, suggest: ["Google Analytics", "A/B Testing", "Content Strategy", "Email Campaigns", "CRM Automation"] },
+  { match: /\bsales|account executive|b2b\b/i, suggest: ["CRM", "Salesforce", "HubSpot", "Pipeline Management", "Negotiation"] },
+  { match: /\boperations|supply chain|logistics\b/i, suggest: ["Process Improvement", "Excel", "SQL", "Vendor Management", "KPI Dashboards"] },
+  { match: /\bhealthcare|clinical|patient\b/i, suggest: ["EHR Systems", "HIPAA Compliance", "Care Coordination", "Quality Assurance", "Documentation"] },
+];
+
+/**
+ * Splits a multi-skill input (commas, newlines, semicolons, bullets, pipes) into individual
+ * deduplicated skills while skipping items already present in the group.
+ */
+export function parseSkillTokensInput(
+  rawText: string,
+  existingSkillTexts: string[] = []
+): { tokensToAdd: string[]; duplicateCount: number } {
+  const existingSet = new Set<string>();
+  for (const item of existingSkillTexts) {
+    for (const part of item.split(/[,•|\n;]+/)) {
+      const clean = part.trim().toLowerCase();
+      if (clean) existingSet.add(clean);
+    }
+  }
+
+  const rawTokens = rawText
+    .split(/[\r\n,;•|]+/)
+    .map((t) => t.replace(/^\s*[-*+]\s*/, "").trim())
+    .filter(Boolean);
+
+  const seenInput = new Set<string>();
+  const tokensToAdd: string[] = [];
+  let duplicateCount = 0;
+
+  for (const tok of rawTokens) {
+    const key = tok.toLowerCase();
+    if (seenInput.has(key)) {
+      duplicateCount++;
+      continue;
+    }
+    seenInput.add(key);
+    if (existingSet.has(key)) {
+      duplicateCount++;
+      continue;
+    }
+    tokensToAdd.push(tok);
+  }
+
+  return { tokensToAdd, duplicateCount };
+}
+
+/**
+ * Computes complementary skill suggestions based on skills the user already has across Vault groups.
+ */
+export function suggestRelatedSkillsFromExisting(params: {
+  existingEntries: BankEntry[];
+  draftText?: string;
+  excludeSet?: Set<string>;
+  limit?: number;
+}): string[] {
+  const existingSet = new Set<string>();
+  if (params.excludeSet) {
+    for (const s of params.excludeSet) existingSet.add(s.toLowerCase());
+  }
+
+  const sourceTexts: string[] = [];
+  for (const entry of params.existingEntries) {
+    if (entry.title) sourceTexts.push(entry.title);
+    for (const b of entry.bullets || []) {
+      if (b.text) sourceTexts.push(b.text);
+      if (entry.entryType === "skill_group") {
+        for (const tok of (b.text || "").split(/[,•|\n;]+/)) {
+          const clean = tok.trim().toLowerCase();
+          if (clean) existingSet.add(clean);
+        }
+      }
+    }
+  }
+
+  const draftLower = (params.draftText || "").toLowerCase();
+  for (const tok of (params.draftText || "").split(/[\r\n,;•|]+/)) {
+    const clean = tok.replace(/^\s*[-*+]\s*/, "").trim().toLowerCase();
+    if (clean) existingSet.add(clean);
+  }
+
+  const combinedCorpus = `${sourceTexts.join(" ")} ${params.draftText || ""}`;
+  const matchedRules = RELATED_SKILL_MAP.filter((rule) => rule.match.test(combinedCorpus));
+  const scores = new Map<string, { label: string; score: number }>();
+
+  // Traverse round-robin across matched rules by suggestion position so every
+  // domain in the user's Vault gets represented fairly before hitting the limit.
+  const maxRuleLen = matchedRules.reduce((max, r) => Math.max(max, r.suggest.length), 0);
+  for (let pos = 0; pos < maxRuleLen; pos++) {
+    for (const rule of matchedRules) {
+      const candidate = rule.suggest[pos];
+      if (!candidate) continue;
+      const lower = candidate.toLowerCase();
+      if (existingSet.has(lower)) continue;
+      if (draftLower && !/[\r\n,;•|]\s*$/.test(draftLower)) {
+        const lastFrag = draftLower.split(/[\r\n,;•|]+/).pop()?.trim() || "";
+        if (lastFrag && !lower.includes(lastFrag) && sourceTexts.length === 0) continue;
+      }
+      const prev = scores.get(lower);
+      // Higher base score for cross-rule overlap + earlier suggestion position
+      const posWeight = maxRuleLen - pos;
+      scores.set(lower, {
+        label: candidate,
+        score: (prev?.score || 0) + 10 + posWeight,
+      });
+    }
+  }
+
+  const maxLimit = params.limit ?? 12;
+  return Array.from(scores.values())
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.label)
+    .slice(0, maxLimit);
 }
 
 const CANONICAL_SKILLS: Array<{ label: string; pattern: RegExp }> = [
@@ -405,14 +539,36 @@ export function getBulletSuggestions(params: {
   });
 
   if (targetEntry.entryType === "skill_group") {
+    const typedSet = new Set(
+      draftTrimmed
+        .split(/[\r\n,;•|]+/)
+        .map((t) => t.replace(/^\s*[-*+]\s*/, "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const lastFragment =
+      !/[\r\n,;•|]\s*$/.test(draftTrimmed)
+        ? (draftTrimmed.split(/[\r\n,;•|]+/).pop() || "").trim().toLowerCase()
+        : "";
+
     const evidencedSkillsToAdd = nonSkillTools
       .map((t) => t.tool)
-      .filter((tool) => !catalogedSkills.has(tool.toLowerCase()))
-      .filter((tool) => !draftLower || tool.toLowerCase().includes(draftLower))
-      .slice(0, 10);
+      .filter((tool) => !catalogedSkills.has(tool.toLowerCase()) && !typedSet.has(tool.toLowerCase()))
+      .filter((tool) => !lastFragment || tool.toLowerCase().includes(lastFragment))
+      .slice(0, 8);
+
+    const relatedSkillsToAdd = suggestRelatedSkillsFromExisting({
+      existingEntries,
+      draftText,
+      excludeSet: new Set([
+        ...catalogedSkills,
+        ...evidencedSkillsToAdd.map((s) => s.toLowerCase()),
+      ]),
+      limit: 10,
+    }).filter((tool) => !lastFragment || tool.toLowerCase().includes(lastFragment));
 
     return {
       evidencedSkillsToAdd,
+      relatedSkillsToAdd,
       vaultContextTools: [],
       draftSuggestions: [],
       metricHint: null,
@@ -518,6 +674,7 @@ export function getBulletSuggestions(params: {
 
   return {
     evidencedSkillsToAdd: [],
+    relatedSkillsToAdd: [],
     vaultContextTools: prioritizedTools,
     draftSuggestions: draftSuggestions.slice(0, 3),
     metricHint,

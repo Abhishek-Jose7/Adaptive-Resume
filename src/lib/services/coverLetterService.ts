@@ -2,6 +2,7 @@ import { db } from "../db/client";
 import { coverLetters, jobs, jdAnalyses, bankEntries, achievementBullets, users } from "../db/schema";
 import { eq, and, desc, isNull } from "drizzle-orm";
 import { ProviderFactory } from "../ai/providerFactory";
+import { CredentialService } from "./credentialService";
 import { BulletRetriever } from "../tailoring/bulletRetriever";
 import { JDAnalysis } from "@/types/job";
 import { BankEntry, AchievementBullet } from "@/types/bank";
@@ -138,7 +139,10 @@ export class CoverLetterService {
     // 4. Generate Grounded Cover Letter with Canary Protection
     const userEmail = userRows[0]?.email || null;
 
-    const provider = ProviderFactory.getProvider(providerName, apiKey, "reasoning", userEmail);
+    const provider =
+      providerName || apiKey
+        ? ProviderFactory.getProvider(providerName, apiKey, "reasoning", userEmail)
+        : await CredentialService.resolveUserPreferredProvider(userId, "reasoning", userEmail);
 
     const canaryScan = CanaryDetector.detectCanaryTraps(job.rawText || "");
     const quarantinedKeywords = canaryScan.quarantinedKeywords;

@@ -12,6 +12,7 @@ import { ApplicationService } from "./applicationService";
 import { BulletRetriever } from "@/lib/tailoring/bulletRetriever";
 import { GapReportEngine, GapReport } from "@/lib/scoring/gapReportEngine";
 import { ProviderFactory } from "@/lib/ai/providerFactory";
+import { CredentialService } from "./credentialService";
 import { CanaryDetector } from "@/lib/intelligence/canaryDetector";
 import { BankEntry, AchievementBullet, StructuredFact } from "@/types/bank";
 import { JDAnalysis } from "@/types/job";
@@ -328,7 +329,11 @@ export class InterviewPrepService {
         ? `Thank You — ${targetRound?.roundName || "Interview"} (${companyName})`
         : `Follow-Up — ${app.jobTitle || "Application"} (${companyName})`;
 
-    const provider = ProviderFactory.getProvider(undefined, undefined, "reasoning", user?.email || null);
+    const provider = await CredentialService.resolveUserPreferredProvider(
+      userId,
+      "reasoning",
+      user?.email || null
+    );
     let content = "";
 
     if (provider.name !== "local-deterministic") {
