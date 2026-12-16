@@ -19,8 +19,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
 
     const [[job], [latestAnalysis]] = await Promise.all([
       db
@@ -51,8 +50,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json();
 
     const validated = UpdateJobSchema.parse(body);
@@ -61,7 +59,7 @@ export async function PATCH(
       ? JobScraperService.computeContentHash(validated.rawText)
       : undefined;
 
-    await db
+    const [updated] = await db
       .update(jobs)
       .set({
         title: validated.title,
@@ -71,13 +69,8 @@ export async function PATCH(
         contentHash,
         updatedAt: new Date(),
       })
-      .where(and(eq(jobs.userId, user.userId), eq(jobs.id, id)));
-
-    const [updated] = await db
-      .select()
-      .from(jobs)
       .where(and(eq(jobs.userId, user.userId), eq(jobs.id, id)))
-      .limit(1);
+      .returning();
 
     return apiSuccess(updated);
   } catch (error) {
@@ -90,8 +83,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
 
     await db
       .delete(jobs)

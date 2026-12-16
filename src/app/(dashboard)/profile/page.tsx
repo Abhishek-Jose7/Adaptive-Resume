@@ -2,6 +2,15 @@
 
 import React, { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
+import {
+  fetchMeCached,
+  fetchSettingsCached,
+  getCachedMeProfile,
+  getCachedWorkspaceSettings,
+  invalidateMeCache,
+  invalidateSettingsCache,
+} from "@/lib/cache/vaultClientCache";
 import {
   CircleCheck,
   CircleAlert,
@@ -70,61 +79,71 @@ export default function ProfilePage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      fetch("/api/v1/me", { cache: "no-store" }),
-      fetch("/api/v1/settings", { cache: "no-store" }).catch(() => null),
-    ])
-      .then(async ([response, settingsRes]) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error?.message || "Couldn’t load your profile.");
-        const settingsJson = settingsRes && settingsRes.ok ? await settingsRes.json() : null;
-        const settingsData = settingsJson?.data ?? settingsJson ?? {};
-        if (!active) return;
+    const controller = new AbortController();
+    let cancelled = false;
 
-        // Extract field from headline or default
-        let detectedField = "Software Engineering & Systems";
-        let pureHeadline = body.headline || "";
-        if (pureHeadline.includes("·")) {
-          const parts = pureHeadline.split("·");
-          const candidate = parts[0].trim();
-          if (targetFields.includes(candidate)) {
-            detectedField = candidate;
-            pureHeadline = parts.slice(1).join("·").trim();
-          }
+    const applyLoadedProfile = (body: Record<string, any>, settingsJson: Record<string, any> | null) => {
+      const settingsData = settingsJson?.data ?? settingsJson ?? {};
+      let detectedField = "Software Engineering & Systems";
+      let pureHeadline = body.headline || "";
+      if (pureHeadline.includes("·")) {
+        const parts = pureHeadline.split("·");
+        const candidate = parts[0].trim();
+        if (targetFields.includes(candidate)) {
+          detectedField = candidate;
+          pureHeadline = parts.slice(1).join("·").trim();
         }
+      }
 
-        setProfile({
-          username: body.username || "",
-          displayName: body.displayName || "",
-          field: detectedField,
-          headline: pureHeadline || body.headline || "",
-          contactEmail: body.contactEmail || "",
-          phone: body.phone || "",
-          location: body.location || "",
-          githubUrl: body.githubUrl || "",
-          linkedinUrl: body.linkedinUrl || "",
-          portfolioUrl: body.portfolioUrl || "",
-          accountEmail: body.accountEmail || "",
-          portfolioTheme:
-            settingsData.portfolioTheme &&
-            ["editorial", "modern", "minimal"].includes(settingsData.portfolioTheme)
-              ? settingsData.portfolioTheme
-              : "editorial",
-          showViewCounters:
-            typeof settingsData.showViewCounters === "boolean"
-              ? settingsData.showViewCounters
-              : true,
-        });
+      setProfile({
+        username: body.username || "",
+        displayName: body.displayName || "",
+        field: detectedField,
+        headline: pureHeadline || body.headline || "",
+        contactEmail: body.contactEmail || "",
+        phone: body.phone || "",
+        location: body.location || "",
+        githubUrl: body.githubUrl || "",
+        linkedinUrl: body.linkedinUrl || "",
+        portfolioUrl: body.portfolioUrl || "",
+        accountEmail: body.accountEmail || "",
+        portfolioTheme:
+          settingsData.portfolioTheme &&
+          ["editorial", "modern", "minimal"].includes(settingsData.portfolioTheme)
+            ? settingsData.portfolioTheme
+            : "editorial",
+        showViewCounters:
+          typeof settingsData.showViewCounters === "boolean"
+            ? settingsData.showViewCounters
+            : true,
+      });
+    };
+
+    const cachedMe = getCachedMeProfile<Record<string, any>>();
+    const cachedSettings = getCachedWorkspaceSettings<Record<string, any>>();
+    if (cachedMe) {
+      applyLoadedProfile(cachedMe, cachedSettings);
+      setLoading(false);
+    }
+
+    Promise.all([
+      fetchMeCached<Record<string, any>>({ signal: controller.signal }),
+      fetchSettingsCached<Record<string, any>>({ signal: controller.signal }).catch(() => null),
+    ])
+      .then(([body, settingsJson]) => {
+        if (!cancelled) applyLoadedProfile(body, settingsJson);
       })
       .catch((error) => {
-        if (active) setMessage({ type: "error", text: error.message });
+        if (!cancelled && (error as Error)?.name !== "AbortError") {
+          setMessage({ type: "error", text: error.message });
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!cancelled) setLoading(false);
       });
     return () => {
-      active = false;
+      cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -145,29 +164,37 @@ export default function ProfilePage() {
 
     try {
       const [response, settingsRes] = await Promise.all([
-        fetch("/api/v1/me", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            username: profile.username.trim().toLowerCase() || undefined,
-            displayName: profile.displayName.trim() || undefined,
-            headline: combinedHeadline.slice(0, 160) || undefined,
-            contactEmail: profile.contactEmail.trim() || undefined,
-            phone: profile.phone.trim() || undefined,
-            location: profile.location.trim() || undefined,
-            githubUrl: profile.githubUrl.trim() || undefined,
-            linkedinUrl: profile.linkedinUrl.trim() || undefined,
-            portfolioUrl: profile.portfolioUrl.trim() || undefined,
-          }),
-        }),
-        fetch("/api/v1/settings", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            portfolioTheme: profile.portfolioTheme,
-            showViewCounters: profile.showViewCounters,
-          }),
-        }),
+        fetchWithTimeout(
+          "/api/v1/me",
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: profile.username.trim().toLowerCase() || undefined,
+              displayName: profile.displayName.trim() || undefined,
+              headline: combinedHeadline.slice(0, 160) || undefined,
+              contactEmail: profile.contactEmail.trim() || undefined,
+              phone: profile.phone.trim() || undefined,
+              location: profile.location.trim() || undefined,
+              githubUrl: profile.githubUrl.trim() || undefined,
+              linkedinUrl: profile.linkedinUrl.trim() || undefined,
+              portfolioUrl: profile.portfolioUrl.trim() || undefined,
+            }),
+          },
+          15_000,
+        ),
+        fetchWithTimeout(
+          "/api/v1/settings",
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              portfolioTheme: profile.portfolioTheme,
+              showViewCounters: profile.showViewCounters,
+            }),
+          },
+          15_000,
+        ),
       ]);
 
       const body = await response.json();
@@ -177,6 +204,8 @@ export default function ProfilePage() {
         throw new Error(errBody.error?.message || "Couldn’t save portfolio settings.");
       }
 
+      invalidateMeCache();
+      invalidateSettingsCache();
       setMessage({ type: "success", text: "Profile, public handle, and portfolio theme saved successfully." });
     } catch (error) {
       setMessage({

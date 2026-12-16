@@ -19,6 +19,11 @@ import { CanaryDetector } from "@/lib/intelligence/canaryDetector";
 import { TruthBoundValidator } from "@/lib/tailoring/truthBoundValidator";
 import { BulletRetriever } from "@/lib/tailoring/bulletRetriever";
 import {
+  fetchActiveBankEntries,
+  fetchActiveBullets,
+  fetchUserBulletFacts,
+} from "@/lib/db/projections";
+import {
   adaptSummaryForRole,
   consolidateAwardsForDisplay,
   evaluateCanonicalJdMatches,
@@ -374,18 +379,9 @@ export class DraftRegenerationService {
         .from(users)
         .where(eq(users.id, userId))
         .limit(1),
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-      db
-        .select()
-        .from(bulletFacts)
-        .where(eq(bulletFacts.userId, userId)),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
     ]);
 
     if (!resume) {
@@ -401,12 +397,16 @@ export class DraftRegenerationService {
     const [jobRows, jdRows] = targetJobId
       ? await Promise.all([
           db
-            .select()
+            .select({
+              title: jobs.title,
+              company: jobs.company,
+              rawText: jobs.rawText,
+            })
             .from(jobs)
             .where(and(eq(jobs.userId, userId), eq(jobs.id, targetJobId)))
             .limit(1),
           db
-            .select()
+            .select({ analysisJson: jdAnalyses.analysisJson })
             .from(jdAnalyses)
             .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, targetJobId)))
             .orderBy(desc(jdAnalyses.createdAt))

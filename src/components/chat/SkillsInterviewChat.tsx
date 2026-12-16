@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import {
   BrainCircuit,
   CheckCircle2,
@@ -25,7 +26,11 @@ import type {
   InterviewEvaluation,
   InterviewQaCard,
 } from "@/lib/services/interviewChatService";
-import { getCachedVaultSnapshot } from "@/lib/cache/vaultClientCache";
+import {
+  fetchInterviewChatCached,
+  getCachedInterviewChat,
+  getCachedVaultSnapshot,
+} from "@/lib/cache/vaultClientCache";
 import { InlineSpinner, ShimmerBar } from "@/components/ui/LoadingSkeletons";
 
 interface FocusOption {
@@ -40,7 +45,6 @@ interface TargetJobOption {
   id: string;
   title: string | null;
   company: string | null;
-  rawText: string;
 }
 
 interface ChatTimelineItem {
@@ -201,20 +205,24 @@ export function SkillsInterviewChat() {
           ? params.nextAttachedContext
           : contextNotesByKey[effectiveContextKey] || contextNotesByKey["__global__"] || "";
 
-      const res = await fetch("/api/v1/interview-chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: params.action,
-          mode: effectiveMode,
-          focusEntryId: effectiveFocus,
-          jobId: effectiveCustomJd.trim() ? null : effectiveJobId || null,
-          customJdText: effectiveCustomJd.trim() || null,
-          attachedContext: attachedCtx.trim() || null,
-          userMessage: params.userMessage,
-          history: buildHistoryPayload(params.baseTimeline),
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/interview-chat",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: params.action,
+            mode: effectiveMode,
+            focusEntryId: effectiveFocus,
+            jobId: effectiveCustomJd.trim() ? null : effectiveJobId || null,
+            customJdText: effectiveCustomJd.trim() || null,
+            attachedContext: attachedCtx.trim() || null,
+            userMessage: params.userMessage,
+            history: buildHistoryPayload(params.baseTimeline),
+          }),
+        },
+        45_000,
+      );
       const payload = await res.json().catch(() => ({}));
       if (!res.ok || !payload?.reply) {
         throw new Error(payload?.error?.message || "Failed to generate interview coach response.");
@@ -239,11 +247,15 @@ export function SkillsInterviewChat() {
     setFetchingRepo(true);
     setRepoFetchError(null);
     try {
-      const res = await fetch("/api/v1/interview-chat/repo-context", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repoUrl: clean }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/interview-chat/repo-context",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repoUrl: clean }),
+        },
+        20_000,
+      );
       const payload = await res.json().catch(() => ({}));
       if (!res.ok || !payload?.repoContext?.contextDigest) {
         throw new Error(payload?.error?.message || "Could not fetch repository details.");
@@ -260,90 +272,106 @@ export function SkillsInterviewChat() {
     }
   };
 
-  // Fast bootstrap: instant deterministic Q&A deck + opening question, followed by AI upgrade
+  // Fast bootstrap: hydrate immediately from client cache, then upgrade with live Groq/AI reasoning
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const applyInitialChatPayload = (payload: any) => {
+      if (Array.isArray(payload?.focusOptions)) {
+        setFocusOptions(payload.focusOptions);
+      }
+      if (Array.isArray(payload?.jobs)) {
+        setJobOptions(payload.jobs);
+      }
+
+      const initialReply = payload?.initialReply as InterviewCoachReply | undefined;
+      if (initialReply && !userInteractedRef.current) {
+        const initialItem: ChatTimelineItem = {
+          id: `coach_init_${Date.now()}`,
+          role: "assistant",
+          content: `${initialReply.message}\n\nQuestion: ${initialReply.nextQuestion.question}`,
+          reply: initialReply,
+          timestamp: new Date().toISOString(),
+        };
+        setTimeline((prev) => (prev.length > 0 ? prev : [initialItem]));
+        const nextDeck = initialReply.qaDeck;
+        if (nextDeck && nextDeck.length > 0) {
+          setQaDeck((prev) => (prev.length > 0 ? prev : nextDeck));
+        }
+        setBootstrapping(false);
+        return initialReply;
+      }
+      return undefined;
+    };
+
+    const cachedPayload = getCachedInterviewChat<any>();
+    if (cachedPayload) {
+      applyInitialChatPayload(cachedPayload);
+    }
+
     (async () => {
       try {
-        const res = await fetch("/api/v1/interview-chat", { method: "GET" });
-        const payload = await res.json().catch(() => ({}));
-        if (!active) return;
+        const payload = await fetchInterviewChatCached<any>({ signal: controller.signal });
+        if (cancelled) return;
 
-        if (Array.isArray(payload?.focusOptions)) {
-          setFocusOptions(payload.focusOptions);
-        }
-        if (Array.isArray(payload?.jobs)) {
-          setJobOptions(payload.jobs);
-        }
-
-        const initialReply = payload?.initialReply as InterviewCoachReply | undefined;
-        if (initialReply) {
-          const initialItem: ChatTimelineItem = {
-            id: `coach_init_${Date.now()}`,
-            role: "assistant",
-            content: `${initialReply.message}\n\nQuestion: ${initialReply.nextQuestion.question}`,
-            reply: initialReply,
-            timestamp: new Date().toISOString(),
-          };
-          setTimeline([initialItem]);
-          if (initialReply.qaDeck) {
-            setQaDeck(initialReply.qaDeck);
-          }
+        const appliedReply = applyInitialChatPayload(payload);
+        if (!appliedReply && timeline.length === 0) {
           setBootstrapping(false);
+        }
 
-          // Proactively upgrade opening kickoff with live Groq/AI reasoning if user hasn't started typing yet
-          if ((payload?.focusOptions || []).length > 0) {
-            setAiUpgrading(true);
-            try {
-              const aiRes = await fetch("/api/v1/interview-chat", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  action: "kickoff",
-                  mode: "mock_griller",
-                }),
-              });
-              const aiPayload = await aiRes.json().catch(() => ({}));
-              const aiReply = aiPayload?.reply as InterviewCoachReply | undefined;
-              if (
-                active &&
-                aiReply &&
-                aiReply.source === "ai_grounded" &&
-                !userInteractedRef.current
-              ) {
-                setTimeline([
-                  {
-                    id: `coach_ai_${Date.now()}`,
-                    role: "assistant",
-                    content: `${aiReply.message}\n\nQuestion: ${aiReply.nextQuestion.question}`,
-                    reply: aiReply,
-                    timestamp: new Date().toISOString(),
-                  },
-                ]);
-                if (aiReply.qaDeck?.length) {
-                  setQaDeck(aiReply.qaDeck);
-                }
+        // Proactively upgrade opening kickoff with live Groq/AI reasoning if user hasn't started typing yet
+        if ((payload?.focusOptions || []).length > 0 && !userInteractedRef.current) {
+          setAiUpgrading(true);
+          try {
+            const aiReply = await requestCoachTurn({
+              action: "kickoff",
+              nextMode: "mock_griller",
+              nextFocusEntryId: null,
+              nextJobId: "",
+              nextCustomJd: "",
+              nextAttachedContext: "",
+              baseTimeline: [],
+            }).catch(() => null);
+            if (
+              !cancelled &&
+              aiReply &&
+              aiReply.source === "ai_grounded" &&
+              !userInteractedRef.current
+            ) {
+              setTimeline([
+                {
+                  id: `coach_ai_${Date.now()}`,
+                  role: "assistant",
+                  content: `${aiReply.message}\n\nQuestion: ${aiReply.nextQuestion.question}`,
+                  reply: aiReply,
+                  timestamp: new Date().toISOString(),
+                },
+              ]);
+              if (aiReply.qaDeck?.length) {
+                setQaDeck(aiReply.qaDeck);
               }
-            } catch {
-              // Silent fallback: deterministic opening is already live!
-            } finally {
-              if (active) setAiUpgrading(false);
             }
+          } catch {
+            // Silent fallback: deterministic opening is already live!
+          } finally {
+            if (!cancelled) setAiUpgrading(false);
           }
-          return;
         }
       } catch (err: any) {
-        if (active) {
+        if (!cancelled && err?.name !== "AbortError") {
           setError(err?.message || "Could not load your Career Vault for interview chat.");
         }
       } finally {
-        if (active) setBootstrapping(false);
+        if (!cancelled) setBootstrapping(false);
       }
     })();
 
     return () => {
-      active = false;
+      cancelled = true;
+      controller.abort();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const triggerActiveKickoff = async (overrides?: {

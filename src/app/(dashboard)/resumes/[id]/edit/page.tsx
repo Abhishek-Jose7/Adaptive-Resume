@@ -2,13 +2,37 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import { ResumeDocStore, EditorState } from "@/lib/editor/resumeDocStore";
 import { IndexedDbDraftService } from "@/lib/editor/indexedDbDraft";
 import { EditorFormPanel } from "@/components/editor/EditorFormPanel";
 import { EditorPreviewPanel } from "@/components/editor/EditorPreviewPanel";
 import { ResumeDoc } from "@/types/resume";
-import { ArrowLeft, RefreshCw, AlertCircle } from "lucide-react";
+import { ArrowLeft, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import { mergeMissingUserLinksIntoDoc, type UserProfileLinkSeed } from "@/lib/export/linkUtils";
+import {
+  fetchResumeDetailCached,
+  getCachedResumeDetail,
+  seedResumeDetailCache,
+} from "@/lib/cache/vaultClientCache";
+
+interface EditorResumeResponse {
+  document?: {
+    id: string;
+    title?: string;
+    updatedAt?: string;
+    rowVersion?: number;
+  };
+  latestVersion?: {
+    versionNumber?: number;
+    rowVersion?: number;
+    resumeDocJson?: ResumeDoc;
+  } | null;
+  documentJson?: ResumeDoc;
+  userProfile?: UserProfileLinkSeed | null;
+  versions?: any[];
+}
 
 export default function ResumeEditorPage() {
   const params = useParams();
@@ -21,29 +45,130 @@ export default function ResumeEditorPage() {
   const [autosaveStatus, setAutosaveStatus] = useState<"saved" | "saving" | "conflict" | "error">("saved");
   const [resumeTitle, setResumeTitle] = useState("Untitled Resume");
   const [versionNumber, setVersionNumber] = useState(1);
+  const [initialVersions, setInitialVersions] = useState<any[]>([]);
   const [draftAlert, setDraftAlert] = useState<boolean>(false);
   const [pane, setPane] = useState<"form" | "preview">("form");
 
   const autosaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const rowVersionRef = useRef<number>(1);
   const versionNumberRef = useRef<number>(1);
+  const cachedServerRef = useRef<EditorResumeResponse | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    let cancelled = false;
     let unsubscribe: (() => void) | undefined;
+
+    const setupStore = (initialDoc: ResumeDoc, latestResponse: EditorResumeResponse) => {
+      cachedServerRef.current = latestResponse;
+      const newStore = new ResumeDocStore(initialDoc);
+      setStore(newStore);
+      setEditorState(newStore.getState());
+      setLoading(false);
+
+      unsubscribe = newStore.subscribe((newState) => {
+        setEditorState(newState);
+
+        if (newState.isDirty) {
+          setAutosaveStatus("saving");
+          IndexedDbDraftService.saveDraft(resumeId, newState.doc, versionNumberRef.current);
+
+          if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+          autosaveTimerRef.current = setTimeout(async () => {
+            if (cancelled) return;
+            try {
+              const patchRes = await fetchWithTimeout(
+                `/api/v1/resumes/${resumeId}`,
+                {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  signal: controller.signal,
+                  body: JSON.stringify({
+                    document: newState.doc,
+                    rowVersion: rowVersionRef.current,
+                  }),
+                },
+                20_000,
+              );
+
+              if (cancelled) return;
+              if (patchRes.status === 409) {
+                setAutosaveStatus("conflict");
+                return;
+              }
+              if (!patchRes.ok) {
+                setAutosaveStatus("error");
+                return;
+              }
+
+              const patchJson = await patchRes.json();
+              const savedPayload = patchJson?.data ?? patchJson;
+              if (typeof savedPayload?.rowVersion === "number") {
+                rowVersionRef.current = savedPayload.rowVersion;
+              } else {
+                rowVersionRef.current += 1;
+              }
+
+              if (cachedServerRef.current?.latestVersion) {
+                seedResumeDetailCache(resumeId, {
+                  ...cachedServerRef.current,
+                  document: {
+                    ...cachedServerRef.current.document,
+                    updatedAt: new Date().toISOString(),
+                    rowVersion: rowVersionRef.current,
+                  },
+                  latestVersion: {
+                    ...cachedServerRef.current.latestVersion,
+                    rowVersion: rowVersionRef.current,
+                    resumeDocJson: newState.doc,
+                  },
+                });
+              }
+
+              newStore.markSaved();
+              setAutosaveStatus("saved");
+            } catch (err) {
+              if ((err as Error)?.name === "AbortError" || cancelled) return;
+              console.error("Autosave error:", err);
+              setAutosaveStatus("error");
+            }
+          }, 1500);
+        }
+      });
+    };
 
     async function initEditor() {
       setLoadError(null);
       try {
-        const res = await fetch(`/api/v1/resumes/${resumeId}`);
-        if (!res.ok) throw new Error("Resume not found");
+        const cachedData = getCachedResumeDetail<EditorResumeResponse>(resumeId);
+        const cachedDocRaw =
+          cachedData?.latestVersion?.resumeDocJson || cachedData?.documentJson || null;
 
-        const json = await res.json();
-        const serverData = json.data || json;
-        const serverDoc: ResumeDoc =
-          serverData.latestVersion?.resumeDocJson || serverData.documentJson || serverData;
+        let serverData = cachedData;
+        if (!serverData || !cachedDocRaw) {
+          serverData = await fetchResumeDetailCached<EditorResumeResponse>(resumeId, {
+            includeEditor: true,
+            signal: controller.signal,
+          });
+        } else {
+          // Silently revalidate in background so cache hits open instantly
+          void fetchResumeDetailCached<EditorResumeResponse>(resumeId, {
+            includeEditor: true,
+            signal: controller.signal,
+          }).catch(() => undefined);
+        }
 
-        if (!active) return;
+        if (!serverData) throw new Error("Resume not found");
+        const rawServerDoc =
+          serverData.latestVersion?.resumeDocJson ||
+          serverData.documentJson ||
+          (serverData as unknown as ResumeDoc);
+        if (!rawServerDoc || !rawServerDoc.profile) {
+          throw new Error("Resume not found");
+        }
+
+        const serverDoc = mergeMissingUserLinksIntoDoc(rawServerDoc, serverData.userProfile);
+        if (cancelled) return;
 
         const initialVerNum = serverData.latestVersion?.versionNumber || 1;
         const initialRowVer = serverData.latestVersion?.rowVersion || 1;
@@ -52,6 +177,9 @@ export default function ResumeEditorPage() {
 
         setResumeTitle(serverData.document?.title || "Untitled Resume");
         setVersionNumber(initialVerNum);
+        if (Array.isArray(serverData.versions)) {
+          setInitialVersions(serverData.versions);
+        }
 
         const localDraft = await IndexedDbDraftService.loadDraft(resumeId);
         let initialDoc = serverDoc;
@@ -61,77 +189,28 @@ export default function ResumeEditorPage() {
           const serverTime = new Date(serverData.document?.updatedAt || 0).getTime();
           if (localTime > serverTime) {
             setDraftAlert(true);
-            initialDoc = localDraft.document;
+            initialDoc = mergeMissingUserLinksIntoDoc(localDraft.document, serverData.userProfile);
           }
         }
 
-        if (!active) return;
-
-        const newStore = new ResumeDocStore(initialDoc);
-        setStore(newStore);
-        setEditorState(newStore.getState());
-
-        unsubscribe = newStore.subscribe((newState) => {
-          setEditorState(newState);
-
-          if (newState.isDirty) {
-            setAutosaveStatus("saving");
-
-            IndexedDbDraftService.saveDraft(resumeId, newState.doc, versionNumberRef.current);
-
-            if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-            autosaveTimerRef.current = setTimeout(async () => {
-              try {
-                const patchRes = await fetch(`/api/v1/resumes/${resumeId}`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    document: newState.doc,
-                    rowVersion: rowVersionRef.current,
-                  }),
-                });
-
-                if (patchRes.status === 409) {
-                  setAutosaveStatus("conflict");
-                  return;
-                }
-
-                if (!patchRes.ok) {
-                  setAutosaveStatus("error");
-                  return;
-                }
-
-                const patchJson = await patchRes.json();
-                const savedPayload = patchJson?.data ?? patchJson;
-                if (typeof savedPayload?.rowVersion === "number") {
-                  rowVersionRef.current = savedPayload.rowVersion;
-                } else {
-                  rowVersionRef.current += 1;
-                }
-
-                newStore.markSaved();
-                setAutosaveStatus("saved");
-              } catch (err) {
-                console.error("Autosave error:", err);
-                setAutosaveStatus("error");
-              }
-            }, 1500);
-          }
-        });
+        if (cancelled) return;
+        setupStore(initialDoc, serverData);
       } catch (err: any) {
+        if ((err as Error)?.name === "AbortError" || cancelled) return;
         console.error("Init editor error:", err);
-        if (active) setLoadError(err?.message || "Could not load resume");
+        setLoadError(err?.message || "Could not load resume");
       } finally {
-        if (active) setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     if (resumeId) {
-      initEditor();
+      void initEditor();
     }
 
     return () => {
-      active = false;
+      cancelled = true;
+      controller.abort();
       if (unsubscribe) unsubscribe();
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
@@ -188,7 +267,7 @@ export default function ResumeEditorPage() {
   }
 
   return (
-    <div className="-mx-4 -mt-6 flex h-[calc(100dvh-54px-56px)] flex-col overflow-hidden border-rule sm:-mx-6 sm:-mt-8 md:h-[calc(100dvh-54px)] md:border-t">
+    <div className="flex h-[calc(100dvh-64px-env(safe-area-inset-bottom,0px))] flex-col overflow-hidden border-rule md:-mx-6 md:-mt-8 md:h-[calc(100dvh-54px)] md:border-t">
       <header className="flex shrink-0 items-center gap-3 border-b border-rule bg-paper px-4 py-2.5 sm:px-5">
         <Link
           href="/resumes"
@@ -243,6 +322,7 @@ export default function ResumeEditorPage() {
             resumeId={resumeId}
             resumeTitle={resumeTitle}
             autosaveStatus={autosaveStatus}
+            initialVersions={initialVersions}
           />
         </div>
       </div>

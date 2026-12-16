@@ -124,7 +124,7 @@ export async function PATCH(req: NextRequest) {
 
       // Unique check across active users
       const [existing] = await db
-        .select()
+        .select({ id: users.id })
         .from(users)
         .where(and(eq(users.username, lowerUsername), ne(users.id, authUser.userId)))
         .limit(1);
@@ -136,7 +136,7 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    await db
+    const [updated] = await db
       .update(users)
       .set({
         displayName: validated.displayName,
@@ -150,11 +150,24 @@ export async function PATCH(req: NextRequest) {
         username: validated.username ? validated.username.toLowerCase() : undefined,
         updatedAt: new Date(),
       })
-      .where(eq(users.id, authUser.userId));
+      .where(eq(users.id, authUser.userId))
+      .returning({
+        id: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        contactEmail: users.contactEmail,
+        email: users.email,
+        phone: users.phone,
+        location: users.location,
+        headline: users.headline,
+        githubUrl: users.githubUrl,
+        linkedinUrl: users.linkedinUrl,
+        portfolioUrl: users.portfolioUrl,
+        createdAt: users.createdAt,
+      });
 
     invalidateAuthUserCache(authUser.userId);
 
-    const [updated] = await db.select().from(users).where(eq(users.id, authUser.userId)).limit(1);
     return apiSuccess({
       id: updated.id,
       username: updated.username,

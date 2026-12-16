@@ -144,7 +144,7 @@ export function BankEntryCard({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
           {entry.entryType === "project" &&
             typeof confidenceRank === "number" &&
             onMoveProjectUp &&

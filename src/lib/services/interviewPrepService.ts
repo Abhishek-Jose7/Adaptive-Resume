@@ -17,6 +17,11 @@ import { BankEntry, AchievementBullet, StructuredFact } from "@/types/bank";
 import { JDAnalysis } from "@/types/job";
 import { ResumeDoc } from "@/types/resume";
 import { computeStaleStageInfo } from "@/lib/utils/applicationStageUtils";
+import {
+  fetchActiveBankEntries,
+  fetchActiveBullets,
+  fetchUserBulletFacts,
+} from "@/lib/db/projections";
 
 export interface StarStoryItem {
   id: string;
@@ -190,18 +195,12 @@ export class InterviewPrepService {
     }
 
     const [entriesRaw, bulletsRaw, factsRaw, jdRows] = await Promise.all([
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-      db.select().from(bulletFacts).where(eq(bulletFacts.userId, userId)),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
       app.jobId
         ? db
-            .select()
+            .select({ analysisJson: jdAnalyses.analysisJson })
             .from(jdAnalyses)
             .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, app.jobId)))
             .limit(1)
@@ -304,14 +303,8 @@ export class InterviewPrepService {
         .from(users)
         .where(eq(users.id, userId))
         .limit(1),
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
     ]);
 
     const entryMap = new Map(entriesRaw.map((e) => [e.id, e]));

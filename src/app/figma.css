@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=DM+Mono:wght@400;500&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Newsreader:ital,opsz,wght@1,6..72,500&family=Patrick+Hand&display=swap");
+/* Fonts loaded non-blocking via next/font/google CSS variables in layout.tsx */
 
 :root {
   --ink: #10241c;
@@ -40,7 +40,7 @@
   place-items: center;
   background: var(--ink);
   color: var(--cream);
-  font-family: "Newsreader", serif;
+  font-family: var(--font-newsreader), "Newsreader", serif;
   font-style: italic;
   font-size: 25px;
 }
@@ -152,7 +152,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -182,7 +182,7 @@
 .gallery-copy h2 em,
 .final-cta h2 em,
 .welcome-card h2 em {
-  font-family: "Newsreader", serif;
+  font-family: var(--font-newsreader), "Newsreader", serif;
   font-style: italic;
   font-weight: 500;
 }
@@ -232,7 +232,7 @@
   background: white;
 }
 .micro-trust {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   text-transform: uppercase;
   font-size: 9px;
   letter-spacing: 0.04em;
@@ -254,7 +254,7 @@
   position: absolute;
   left: 0;
   top: 5%;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   letter-spacing: 0.08em;
   writing-mode: vertical-rl;
@@ -329,7 +329,7 @@
   color: var(--mint);
 }
 .job-match span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 8px !important;
 }
 
@@ -374,7 +374,7 @@
   flex-wrap: wrap;
   gap: 3px 8px;
   margin-top: 5px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   color: #4b5850;
 }
@@ -383,7 +383,7 @@
   border-left: 3px solid var(--orange);
   padding: 4px 8px;
   margin: 6px 0 8px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   color: var(--ink);
   font-weight: 700;
@@ -398,7 +398,7 @@
   margin-top: 5px;
 }
 .hero-sheet-section > b {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   letter-spacing: 0.08em;
   color: var(--ink);
@@ -425,7 +425,7 @@
   color: #5d6b63;
 }
 .hero-entry-dates {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 8.5px;
   color: #6a7971;
 }
@@ -468,7 +468,7 @@
   font-size: 9.5px;
 }
 .hero-edu-row span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 8.5px;
   color: #6a7971;
 }
@@ -491,7 +491,7 @@
   margin-top: 3px;
 }
 .compact-section > b {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 8.5px;
   letter-spacing: 0.08em;
   color: var(--ink);
@@ -544,12 +544,12 @@
   display: block;
 }
 .resume-top div span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   color: #55635b;
 }
 .match-pill {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   font-weight: 700;
   padding: 5px 9px;
@@ -563,7 +563,7 @@
   margin: 12px 0 8px;
 }
 .resume-role {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   letter-spacing: 0.08em;
   color: var(--orange);
@@ -574,7 +574,7 @@
   margin-top: 10px;
 }
 .resume-sheet section > b {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   letter-spacing: 0.08em;
   color: var(--ink);
@@ -623,7 +623,7 @@
 .sheet-skills span {
   border: 1px solid var(--line);
   padding: 3px 7px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   background: rgba(255, 255, 255, 0.6);
   border-radius: 2px;
@@ -635,7 +635,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   color: var(--success);
 }
@@ -684,7 +684,7 @@
   flex-wrap: wrap;
   gap: 5px 10px;
   margin-top: 7px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
   color: #4b5850;
 }
@@ -694,7 +694,7 @@
   gap: 4px;
 }
 .detailed-match-pill {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10.5px;
   font-weight: 700;
   padding: 5px 9px;
@@ -713,7 +713,7 @@
   border-left: 3px solid var(--orange);
   padding: 5px 9px;
   margin-bottom: 10px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
   color: var(--ink);
   font-weight: 600;
@@ -730,7 +730,7 @@
   margin-top: 10px;
 }
 .detailed-section-title {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10.5px;
   font-weight: 750;
   letter-spacing: 0.08em;
@@ -769,7 +769,7 @@
   font-size: 11px;
 }
 .detailed-entry-header .entry-meta {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   color: #6a776f;
   white-space: nowrap;
@@ -813,7 +813,7 @@
 }
 .detailed-skill-cat-row b {
   color: var(--ink);
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
   text-transform: uppercase;
   margin-right: 4px;
@@ -830,7 +830,7 @@
   font-weight: 700;
 }
 .detailed-education-item span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   color: #6a776f;
 }
@@ -841,7 +841,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   color: var(--success);
 }
@@ -855,7 +855,7 @@
   background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 4px 4px 0 var(--ink);
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   color: var(--ink);
 }
@@ -875,7 +875,7 @@
   left: 50%;
   bottom: 12px;
   transform: translateX(-50%);
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -892,7 +892,7 @@
   overflow: hidden;
   padding: clamp(22px, 2.5vw, 36px) 0;
   white-space: nowrap;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: clamp(22px, 2.6vw, 38px);
   font-weight: 750;
   letter-spacing: 0.08em;
@@ -1062,7 +1062,7 @@
   display: grid;
   place-items: center;
   color: white;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10.5px;
   font-weight: 700;
 }
@@ -1072,19 +1072,19 @@
   letter-spacing: -0.01em;
 }
 .tab-info small {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
   color: #64736b;
   display: block;
 }
 .tab-match {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   font-weight: 750;
 }
 .spotlight-scroll-hint {
   margin-top: 14px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
   color: #6a7971;
   display: flex;
@@ -1324,7 +1324,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: "Patrick Hand", "Caveat", cursive, sans-serif;
+  font-family: var(--font-patrick), var(--font-caveat), cursive, sans-serif;
   font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -1345,7 +1345,7 @@
 }
 
 .callout-text {
-  font-family: "Caveat", "Patrick Hand", cursive, sans-serif;
+  font-family: var(--font-caveat), var(--font-patrick), cursive, sans-serif;
   font-size: 16px;
   line-height: 1.22;
   color: #111111;
@@ -1430,13 +1430,13 @@
   margin-bottom: 14px;
 }
 .signals-header span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
   letter-spacing: 0.08em;
   color: var(--mint);
 }
 .signals-header b {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 12.5px;
   color: var(--acid);
 }
@@ -1461,7 +1461,7 @@
   color: #f1ede5;
 }
 .signal-title-row span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9.5px;
   color: #becbbf;
 }
@@ -1794,7 +1794,7 @@
   color: var(--ink);
 }
 .step-num {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
 }
 .icon-box {
@@ -1851,11 +1851,11 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
 }
 .job-analysis b {
-  font-family: "Instrument Sans", sans-serif;
+  font-family: var(--font-instrument), "Instrument Sans", sans-serif;
   font-size: 38px;
 }
 .bars {
@@ -1883,7 +1883,7 @@
   box-shadow: 0 10px 30px rgba(24, 40, 32, 0.08);
 }
 .approved-bullet span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 8px;
   color: var(--success);
 }
@@ -1924,7 +1924,7 @@
   right: -300px;
 }
 .final-cta > span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   color: var(--mint);
   font-size: 10px;
   letter-spacing: 0.1em;
@@ -1991,7 +1991,7 @@
   text-decoration: none;
 }
 .landing-footer > span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 8px;
   opacity: 0.4;
 }
@@ -2002,7 +2002,7 @@
   gap: 6px;
 }
 .landing-footer .landing-footer-meta span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10px;
   opacity: 0.48;
 }
@@ -2029,7 +2029,7 @@
   grid-template-columns: 238px 1fr;
   background: var(--cream);
   color: var(--ink);
-  font-family: "Instrument Sans", sans-serif;
+  font-family: var(--font-instrument), "Instrument Sans", sans-serif;
 }
 .sidebar {
   background: var(--ink);
@@ -2093,7 +2093,7 @@
   padding: 2px 7px;
   font-size: 11.5px;
   font-weight: 700;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
 }
 .side-bottom {
   margin-top: auto;
@@ -2112,7 +2112,7 @@
   align-items: center;
 }
 .vault-health span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   color: var(--mint);
   letter-spacing: 0.08em;
@@ -2163,7 +2163,7 @@
 .welcome-card > div > span,
 .panel-title span,
 .recent-head span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   letter-spacing: 0.1em;
   opacity: 0.65;
@@ -2232,7 +2232,7 @@
   flex-wrap: wrap;
 }
 .dash-footer-meta {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   color: var(--graphite);
   opacity: 0.85;
@@ -2341,7 +2341,7 @@
   line-height: 1;
 }
 .welcome-graphic small {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   letter-spacing: 0.15em;
 }
@@ -2403,7 +2403,7 @@
   margin-top: 12px;
 }
 .input-footer > span {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 12px;
   opacity: 0.55;
 }
@@ -2444,7 +2444,7 @@
   gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   font-weight: 700;
   background: #e6f4ea;
@@ -2492,7 +2492,7 @@
   font-size: 11.5px;
   opacity: 0.65;
   text-transform: uppercase;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   letter-spacing: 0.05em;
   margin-top: 2px;
 }
@@ -2531,7 +2531,7 @@
   margin-top: 3px;
 }
 .verified {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   color: var(--success);
   display: flex;
@@ -2597,7 +2597,7 @@
   color: var(--cream, #f7f4ec);
 }
 .rolefit-toggle-score {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 10.5px;
   font-weight: 700;
   padding: 1px 5px;
@@ -2615,7 +2615,7 @@
   gap: 2px;
 }
 .rolefit-attribution-badge {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   color: #10241c;
 }
@@ -2651,7 +2651,7 @@
   letter-spacing: -0.02em;
 }
 .result-score small {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 9px;
   font-weight: 700;
   color: var(--success, #2e7d32);
@@ -2664,7 +2664,7 @@
 }
 .match-level-badge {
   display: inline-block;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 11px;
   font-weight: 700;
   color: var(--success, #2e7d32);
@@ -2706,7 +2706,7 @@
   align-items: center;
   font-size: 11.5px;
   font-weight: 700;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   padding: 3px 8px;
   background: var(--ink);
   color: var(--cream);
@@ -2733,7 +2733,7 @@
 .req-group-title {
   font-size: 11px;
   font-weight: 700;
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   color: #3b5045;
   display: flex;
   align-items: center;
@@ -2888,7 +2888,7 @@
   margin-top: 4px;
 }
 .score {
-  font-family: "DM Mono", monospace;
+  font-family: var(--font-dm-mono), "DM Mono", monospace;
   font-size: 12px;
 }
 .score.high {
@@ -2981,31 +2981,43 @@
     border-bottom: 1px solid var(--ink);
   }
   .dashboard {
-    grid-template-columns: 76px 1fr;
+    grid-template-columns: 84px 1fr;
   }
   .sidebar {
-    padding: 25px 10px;
+    padding: 20px 8px;
   }
   .sidebar .logo {
-    margin: 0 auto 40px;
+    margin: 0 auto 28px;
   }
   .sidebar .logo > span:last-child,
   .sidebar nav button:not(.active) small,
   .sidebar nav a:not(.active) small,
-  .sidebar nav button span:last-child,
-  .sidebar nav a span:last-child {
+  .side-bottom .vault-health {
     display: none;
   }
   .sidebar nav button,
-  .sidebar nav a {
+  .sidebar nav a,
+  .side-bottom a {
+    flex-direction: column;
     justify-content: center;
-    padding: 12px 0;
+    gap: 4px;
+    padding: 9px 4px;
+    text-align: center;
+  }
+  .sidebar nav button span:last-child,
+  .sidebar nav a span:last-child,
+  .side-bottom a span:last-child {
+    display: block;
+    font-size: 10px;
+    line-height: 1.1;
   }
   .sidebar .logo-mark {
     width: 38px;
   }
   .side-bottom {
-    display: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
   }
   .dashboard-grid {
     grid-template-columns: 1fr;
@@ -3243,10 +3255,15 @@
   }
   .resume-item {
     grid-template-columns: auto 1fr auto;
+    gap: 10px;
   }
-  .resume-item .score,
-  .resume-item .status {
+  .resume-item .score {
     display: none;
+  }
+  .resume-item .status {
+    display: inline-flex;
+    font-size: 10px;
+    padding: 3px 8px;
   }
 }
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FigmaIcon } from "@/components/ui/FigmaIcon";
 import { shortenProjectDescription } from "@/lib/utils/projectUtils";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import {
   countIndividualSkills,
   fetchBankEntriesCached,
@@ -291,14 +292,18 @@ export function FigmaDashboardView() {
       const roleTitle = sanitizeRoleTitle(activeRoleFitView?.extractedTitle, trimmedJd);
 
       // 1. Create target job
-      const jobRes = await fetch("/api/v1/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: roleTitle,
-          rawText: trimmedJd,
-        }),
-      });
+      const jobRes = await fetchWithTimeout(
+        "/api/v1/jobs",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: roleTitle,
+            rawText: trimmedJd,
+          }),
+        },
+        20_000,
+      );
 
       const jobPayload = await jobRes.json().catch(() => ({}));
       if (!jobRes.ok || !jobPayload?.job?.id) {
@@ -310,7 +315,11 @@ export function FigmaDashboardView() {
 
       // 2. Run & await structured JD analysis before tailoring so /tailor never hits a missing-analysis error
       setTailorStage("analyzing_jd");
-      const analyzeRes = await fetch(`/api/v1/jobs/${job.id}/analyze`, { method: "POST" }).catch(() => null);
+      const analyzeRes = await fetchWithTimeout(
+        `/api/v1/jobs/${job.id}/analyze`,
+        { method: "POST" },
+        45_000,
+      ).catch(() => null);
       const analyzeData: any = analyzeRes?.ok ? await analyzeRes.json().catch(() => null) : null;
       const localFit = analyzeRoleFitAgainstVault(trimmedJd, bankEntries);
       const jdKeywords = extractCanonicalJdKeywords([
@@ -600,15 +609,19 @@ export function FigmaDashboardView() {
       const resolvedResumeTitle = sanitizeRoleTitle(job.title, trimmedJd);
 
       // 6. Create the resume and navigate directly to the live draft editor
-      const createRes = await fetch("/api/v1/resumes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: `${resolvedResumeTitle !== "Target Role" ? resolvedResumeTitle : roleTitle} resume`,
-          jobId: job.id,
-          initialDoc: resumeDoc,
-        }),
-      });
+      const createRes = await fetchWithTimeout(
+        "/api/v1/resumes",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: `${resolvedResumeTitle !== "Target Role" ? resolvedResumeTitle : roleTitle} resume`,
+            jobId: job.id,
+            initialDoc: resumeDoc,
+          }),
+        },
+        20_000,
+      );
 
       const createdPayload = await createRes.json().catch(() => ({}));
       if (!createRes.ok || !createdPayload?.id) {
@@ -1192,13 +1205,17 @@ export function FigmaDashboardView() {
         <div className="resume-list">
           {resumes.length > 0 ? (
             resumes.slice(0, 3).map((item, idx) => (
-              <div className="resume-item" key={item.id}>
+              <Link
+                href={`/resumes/${item.id}/edit`}
+                className="resume-item"
+                key={item.id}
+              >
                 <div className={`mini-doc ${idx % 2 === 1 ? "lilac" : ""}`}>
                   <span />
                 </div>
-                <div>
-                  <b>{item.title || item.jobTitle || "Tailored Resume"}</b>
-                  <small>
+                <div className="min-w-0">
+                  <b className="block truncate">{item.title || item.jobTitle || "Tailored Resume"}</b>
+                  <small className="block truncate">
                     {item.targetCompany ? `${item.targetCompany} · ` : ""}
                     {item.updatedAt
                       ? `Updated ${new Date(item.updatedAt).toLocaleDateString()}`
@@ -1213,10 +1230,10 @@ export function FigmaDashboardView() {
                 <span className={`status ${item.status === "exported" ? "exported" : "draft"}`}>
                   {item.status || "Draft"}
                 </span>
-                <Link href={`/resumes/${item.id}/edit`} aria-label="Open resume">
+                <span aria-hidden="true" className="text-[#536259]">
                   <FigmaIcon name="chevron" />
-                </Link>
-              </div>
+                </span>
+              </Link>
             ))
           ) : loading ? (
             <div className="space-y-3 py-3 border-t border-[rgba(16,36,28,0.17)]" role="status" aria-label="Loading resumes">

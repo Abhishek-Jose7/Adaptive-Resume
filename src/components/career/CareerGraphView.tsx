@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { CareerGraphEdge, CareerGraphRelationType } from "@/types/bank";
 import { invalidateVaultCache } from "@/lib/cache/vaultClientCache";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface GraphNode {
   id: string;
@@ -48,24 +49,34 @@ export function CareerGraphView() {
   const [autoCategorizing, setAutoCategorizing] = useState(false);
   const [autoCategorizeNotice, setAutoCategorizeNotice] = useState<string | null>(null);
 
-  const fetchGraph = async () => {
+  const requestCareerGraph = async (init?: RequestInit, timeoutMs = 20_000) =>
+    fetchWithTimeout("/api/v1/career-graph", init, timeoutMs);
+
+  const fetchGraph = async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/career-graph");
+      const res = await requestCareerGraph({ signal });
       if (!res.ok) throw new Error("Failed to load Career Graph");
       const data = await res.json();
+      if (signal?.aborted) return;
       setNodes(data.nodes || []);
       setEdges(data.edges || []);
     } catch (err: any) {
-      setError(err.message || "Failed to load graph");
+      if (err?.name !== "AbortError" && !signal?.aborted) {
+        setError(err.message || "Failed to load graph");
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchGraph();
+    const controller = new AbortController();
+    void fetchGraph(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   const handleAutoCategorize = async () => {
@@ -73,11 +84,14 @@ export function CareerGraphView() {
     setAutoCategorizeNotice(null);
     setError(null);
     try {
-      const res = await fetch("/api/v1/career-graph", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "auto_categorize" }),
-      });
+      const res = await requestCareerGraph(
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "auto_categorize" }),
+        },
+        30_000,
+      );
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error?.message || "Failed to auto-categorize skills");
@@ -151,7 +165,7 @@ export function CareerGraphView() {
     try {
       const sourceNode = nodes.find((n) => n.id === sourceId);
       const targetNode = nodes.find((n) => n.id === targetId);
-      const res = await fetch("/api/v1/career-graph", {
+      const res = await requestCareerGraph({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -177,9 +191,11 @@ export function CareerGraphView() {
   const handleDeleteEdge = async (edgeId: string) => {
     if (!confirm("Remove this career link?")) return;
     try {
-      const res = await fetch(`/api/v1/career-graph/edge/${edgeId}`, {
-        method: "DELETE",
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/career-graph/edge/${edgeId}`,
+        { method: "DELETE" },
+        15_000,
+      );
       if (!res.ok) throw new Error("Failed to remove link");
       setEdges((prev) => prev.filter((e) => e.id !== edgeId));
     } catch (err: any) {
@@ -260,7 +276,7 @@ export function CareerGraphView() {
                 : "Auto-categorize skills"}
           </button>
           <button
-            onClick={fetchGraph}
+            onClick={() => void fetchGraph()}
             className="p-2 text-graphite hover:text-ink rounded-lg hover:bg-paper-deep border border-rule transition-colors"
             title="Refresh Graph"
           >

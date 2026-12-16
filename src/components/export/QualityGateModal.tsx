@@ -19,13 +19,15 @@ import {
 } from "lucide-react";
 import { QualityGateAuditResult } from "@/types/resume";
 import { PlainTextSerializer } from "@/lib/export/plainTextSerializer";
+import type { PdfExportMode } from "@/lib/export/pdfGenerator";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface QualityGateModalProps {
   isOpen: boolean;
   onClose: () => void;
   resumeId: string;
   currentDoc?: any;
-  onProceedExport: (format: "pdf" | "docx") => void;
+  onProceedExport: (format: "pdf" | "docx", mode?: PdfExportMode) => void;
 }
 
 export function QualityGateModal({
@@ -41,30 +43,40 @@ export function QualityGateModal({
   const [showAtsPreview, setShowAtsPreview] = useState(false);
   const [copiedTxt, setCopiedTxt] = useState(false);
 
-  const runAudit = useCallback(async () => {
+  const runAudit = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/resumes/${resumeId}/quality-gate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ doc: currentDoc }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/resumes/${resumeId}/quality-gate`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal,
+          body: JSON.stringify({ doc: currentDoc }),
+        },
+        20_000,
+      );
       if (!res.ok) throw new Error("Quality Gate audit failed");
       const data = await res.json();
-      setAudit(data);
+      if (!signal?.aborted) setAudit(data);
     } catch (err: any) {
-      console.error(err);
-      alert(err.message || "Failed to run audit");
+      if (err?.name !== "AbortError" && !signal?.aborted) {
+        console.error(err);
+        alert(err.message || "Failed to run audit");
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [resumeId, currentDoc]);
 
   useEffect(() => {
-    if (isOpen) {
-      runAudit();
-      setAcknowledgedWarnings(false);
-    }
+    if (!isOpen) return;
+    const controller = new AbortController();
+    void runAudit(controller.signal);
+    setAcknowledgedWarnings(false);
+    return () => {
+      controller.abort();
+    };
   }, [isOpen, resumeId, runAudit]);
 
   if (!isOpen) return null;
@@ -275,7 +287,7 @@ export function QualityGateModal({
         {/* Footer Actions */}
         <div className="p-4 bg-sheet border-t border-rule flex flex-wrap items-center justify-between gap-3 text-xs">
           <button
-            onClick={runAudit}
+            onClick={() => void runAudit()}
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-paper-deep hover:bg-paper-deep text-ink rounded-lg font-medium transition-colors"
           >
@@ -283,22 +295,35 @@ export function QualityGateModal({
             Re-run Audit
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => onProceedExport("docx")}
+              type="button"
+              onClick={() => onProceedExport("docx", "send")}
               disabled={!canExport}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-paper-deep hover:bg-paper-deep disabled:opacity-40 text-ink rounded-lg font-semibold border border-rule transition-colors shadow-none"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-paper-deep hover:bg-paper-deep/80 disabled:opacity-40 text-ink rounded-lg font-semibold border border-rule transition-colors shadow-none"
             >
               <FileCode className="w-3.5 h-3.5 text-stamp" />
-              Export DOCX
+              DOCX
             </button>
             <button
-              onClick={() => onProceedExport("pdf")}
+              type="button"
+              onClick={() => onProceedExport("pdf", "print")}
               disabled={!canExport}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-stamp hover:bg-stamp-dark disabled:opacity-40 text-white rounded-lg font-semibold transition-all shadow"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sheet hover:bg-paper-deep disabled:opacity-40 text-ink rounded-lg font-semibold border border-rule transition-colors"
+              title="Clean handles like GitHub - username without hyperlinks"
             >
-              <FileText className="w-3.5 h-3.5" />
-              Export PDF
+              <FileText className="w-3.5 h-3.5 text-graphite" />
+              Download to Print
+            </button>
+            <button
+              type="button"
+              onClick={() => onProceedExport("pdf", "send")}
+              disabled={!canExport}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-stamp hover:bg-stamp-dark disabled:opacity-40 text-white rounded-lg font-semibold transition-all shadow"
+              title="Clickable hyperlinks for GitHub, LinkedIn, Email & Projects"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download to Send
             </button>
           </div>
         </div>

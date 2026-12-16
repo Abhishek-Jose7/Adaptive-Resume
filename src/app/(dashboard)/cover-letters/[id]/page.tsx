@@ -6,6 +6,7 @@ import { ArrowLeft, Save, Copy, Check, Printer } from "lucide-react";
 import Link from "next/link";
 import { DetailDocumentSkeleton, InlineSpinner } from "@/components/ui/LoadingSkeletons";
 import { invalidateCoverLettersCache } from "@/lib/cache/vaultClientCache";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface CoverLetterData {
   id: string;
@@ -28,32 +29,46 @@ export default function CoverLetterDetailPage() {
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const fetchLetter = useCallback(async () => {
+  const requestCoverLetter = useCallback(
+    async (init?: RequestInit) =>
+      fetchWithTimeout(`/api/v1/cover-letters/${letterId}`, init, 20_000),
+    [letterId],
+  );
+
+  const fetchLetter = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/cover-letters/${letterId}`);
+      const res = await requestCoverLetter({ signal });
       if (!res.ok) throw new Error("Not found");
       const json = await res.json();
+      if (signal?.aborted) return;
       const data = json.data || json;
       setLetter(data);
       setTitle(data.title);
       setContent(data.content);
       setTone(data.tone);
     } catch (err) {
-      console.error("Load error:", err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error("Load error:", err);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [letterId]);
+  }, [requestCoverLetter]);
 
   useEffect(() => {
-    if (letterId) fetchLetter();
+    if (!letterId) return;
+    const controller = new AbortController();
+    void fetchLetter(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [letterId, fetchLetter]);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch(`/api/v1/cover-letters/${letterId}`, {
+      const res = await requestCoverLetter({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, content, tone }),

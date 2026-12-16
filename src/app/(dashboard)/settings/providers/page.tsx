@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Key, ShieldCheck, CheckCircle2, AlertCircle, Trash2, RefreshCw } from "lucide-react";
 import { SettingsNav } from "@/components/settings/SettingsNav";
 import { InlineSpinner, ShimmerBar } from "@/components/ui/LoadingSkeletons";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface CredentialSummary {
   id: string;
@@ -24,22 +25,33 @@ export default function ProvidersSettingsPage() {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const fetchCredentials = async () => {
+  const requestCredentials = async (init?: RequestInit) =>
+    fetchWithTimeout("/api/v1/provider-credentials", init, 15_000);
+
+  const fetchCredentials = async (signal?: AbortSignal) => {
     try {
-      const res = await fetch("/api/v1/provider-credentials");
-      if (res.ok) {
+      const res = await requestCredentials({ signal });
+      if (res.ok && !signal?.aborted) {
         const data = await res.json();
         setCredentials(Array.isArray(data) ? data : data.data || []);
       }
     } catch (err) {
-      console.error("Failed to load credentials:", err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error("Failed to load credentials:", err);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    fetchCredentials();
+    const controller = new AbortController();
+    void fetchCredentials(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   const handleSaveCredential = async (e: React.FormEvent) => {
@@ -50,7 +62,7 @@ export default function ProvidersSettingsPage() {
     setStatusMessage(null);
 
     try {
-      const res = await fetch("/api/v1/provider-credentials", {
+      const res = await requestCredentials({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider: selectedProvider, apiKey }),
@@ -76,9 +88,11 @@ export default function ProvidersSettingsPage() {
     setStatusMessage(null);
 
     try {
-      const res = await fetch(`/api/v1/provider-credentials/${id}/test`, {
-        method: "POST",
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/provider-credentials/${id}/test`,
+        { method: "POST" },
+        25_000,
+      );
 
       if (res.ok) {
         const result = await res.json();
@@ -103,9 +117,11 @@ export default function ProvidersSettingsPage() {
     if (!confirm("Are you sure you want to remove this API key?")) return;
 
     try {
-      const res = await fetch(`/api/v1/provider-credentials/${id}`, {
-        method: "DELETE",
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/provider-credentials/${id}`,
+        { method: "DELETE" },
+        15_000,
+      );
 
       if (res.ok) {
         setStatusMessage({ type: "success", text: "Key removed." });

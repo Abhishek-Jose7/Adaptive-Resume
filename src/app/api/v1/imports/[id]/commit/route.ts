@@ -29,8 +29,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: batchId } = await params;
+    const [user, { id: batchId }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json();
 
     const validated = CommitStagedSchema.parse(body);

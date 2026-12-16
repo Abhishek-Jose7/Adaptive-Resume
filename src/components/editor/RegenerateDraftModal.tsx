@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Sparkles, X, AlertCircle } from "lucide-react";
 import { ResumeDoc } from "@/types/resume";
 import { InlineSpinner } from "@/components/ui/LoadingSkeletons";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 export interface RegenerateDraftSuccessPayload {
   document: ResumeDoc;
@@ -67,14 +68,18 @@ export function RegenerateDraftModal({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/resumes/${resumeId}/regenerate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instruction: instruction.trim(),
-          currentDoc,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/resumes/${resumeId}/regenerate`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            instruction: instruction.trim(),
+            currentDoc,
+          }),
+        },
+        60_000,
+      );
 
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {

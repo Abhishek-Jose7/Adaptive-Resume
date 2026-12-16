@@ -18,6 +18,7 @@ import {
 import { CompleteSkillsRoadmap } from "@/lib/scoring/skillsRoadmapEngine";
 import { SkillsRoadmapItem } from "@/types/job";
 import Link from "next/link";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface SkillsRoadmapViewProps {
   jobId: string;
@@ -29,25 +30,34 @@ export function SkillsRoadmapView({ jobId, jobTitle }: SkillsRoadmapViewProps) {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"all" | "strong" | "limited" | "unrecorded">("all");
 
-  const fetchRoadmap = useCallback(async () => {
+  const fetchRoadmap = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}/skills-roadmap`);
-      if (res.ok) {
+      const res = await fetchWithTimeout(
+        `/api/v1/jobs/${jobId}/skills-roadmap`,
+        { signal },
+        20_000,
+      );
+      if (res.ok && !signal?.aborted) {
         const data = await res.json();
         setRoadmap(data);
       }
     } catch (err) {
-      console.error(err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error(err);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [jobId]);
 
   useEffect(() => {
-    if (jobId) {
-      fetchRoadmap();
-    }
+    if (!jobId) return;
+    const controller = new AbortController();
+    void fetchRoadmap(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [jobId, fetchRoadmap]);
 
   const getImportanceBadge = (importance?: string) => {
@@ -84,7 +94,7 @@ export function SkillsRoadmapView({ jobId, jobTitle }: SkillsRoadmapViewProps) {
         </div>
 
         <button
-          onClick={fetchRoadmap}
+          onClick={() => void fetchRoadmap()}
           disabled={loading}
           className="p-1.5 text-graphite hover:text-ink rounded-lg hover:bg-paper-deep transition-colors self-start sm:self-auto"
           title="Refresh Roadmap"

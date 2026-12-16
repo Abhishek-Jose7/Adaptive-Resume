@@ -22,8 +22,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: resumeId } = await params;
+    const [user, { id: resumeId }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json();
     const validated = SyncBulletSchema.parse(body);
 

@@ -40,7 +40,6 @@ export async function GET(req: NextRequest) {
           id: jobs.id,
           title: jobs.title,
           company: jobs.company,
-          rawText: jobs.rawText,
         })
         .from(jobs)
         .where(eq(jobs.userId, user.userId))
@@ -70,7 +69,6 @@ export async function GET(req: NextRequest) {
         id: j.id,
         title: j.title,
         company: j.company,
-        rawText: j.rawText,
       })),
       initialReply: deterministicKickoff,
     });

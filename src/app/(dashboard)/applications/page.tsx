@@ -9,6 +9,7 @@ import Link from "next/link";
 import { Tabs } from "@/components/ui/Tabs";
 import { computeStaleStageInfo } from "@/lib/utils/applicationStageUtils";
 import { KanbanBoardSkeleton, InlineSpinner } from "@/components/ui/LoadingSkeletons";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import {
   fetchApplicationsCached,
   fetchJobsSummaryCached,
@@ -75,13 +76,16 @@ export default function ApplicationsPage() {
     void fetchApplications(false);
   }, []);
 
+  const mutateApplication = async (id: string, init: RequestInit) =>
+    fetchWithTimeout(`/api/v1/applications/${id}`, init, 15_000);
+
   const handleStatusChange = async (id: string, newStatus: ApplicationStatus) => {
     setApplications((prev) =>
       prev.map((app) => (app.id === id ? { ...app, status: newStatus } : app))
     );
 
     try {
-      await fetch(`/api/v1/applications/${id}`, {
+      await mutateApplication(id, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
@@ -98,7 +102,7 @@ export default function ApplicationsPage() {
 
     setApplications((prev) => prev.filter((app) => app.id !== id));
     try {
-      await fetch(`/api/v1/applications/${id}`, { method: "DELETE" });
+      await mutateApplication(id, { method: "DELETE" });
       invalidateApplicationsCache();
     } catch (err) {
       console.error("Failed to delete application", err);
@@ -110,17 +114,21 @@ export default function ApplicationsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/api/v1/applications", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jobId: jobId || null,
-          status,
-          appliedAt: appliedAt || null,
-          followUpAt: followUpAt || null,
-          notes: notes || null,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/applications",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jobId: jobId || null,
+            status,
+            appliedAt: appliedAt || null,
+            followUpAt: followUpAt || null,
+            notes: notes || null,
+          }),
+        },
+        15_000,
+      );
 
       if (res.ok) {
         invalidateApplicationsCache();
@@ -143,11 +151,15 @@ export default function ApplicationsPage() {
     setCopiedDraft(false);
     try {
       const resolvedKind = kind || (app.status === "Interview" ? "thank_you" : "follow_up");
-      const res = await fetch(`/api/v1/applications/${app.id}/follow-up`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: resolvedKind, saveToCoverLetters: true }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/applications/${app.id}/follow-up`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: resolvedKind, saveToCoverLetters: true }),
+        },
+        45_000,
+      );
       const json = await res.json();
       if (res.ok) {
         invalidateCoverLettersCache();

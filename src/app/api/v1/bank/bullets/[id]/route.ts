@@ -18,8 +18,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json();
 
     const validated = UpdateBulletSchema.parse(body);
@@ -50,8 +49,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
 
     await BankRepository.softDeleteBullet(user.userId, id);
     return apiSuccess({ deleted: true, id });

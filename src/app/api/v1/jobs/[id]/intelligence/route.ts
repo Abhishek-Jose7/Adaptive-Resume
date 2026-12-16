@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { getAuthUserId } from "@/lib/auth/clerk";
 import { successResponse, errorResponse, handleApiError } from "@/lib/api/response";
 import { db } from "@/lib/db/client";
-import { jobs, jdAnalyses, bankEntries, achievementBullets, bulletFacts } from "@/lib/db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { jobs, jdAnalyses } from "@/lib/db/schema";
+import { eq, and } from "drizzle-orm";
+import { fetchActiveBankEntries, fetchActiveBullets, fetchUserBulletFacts } from "@/lib/db/projections";
 import { JdIntelligenceService } from "@/lib/services/jdIntelligenceService";
 import { JDAnalysis } from "@/types/job";
 import { BankEntry, AchievementBullet, BulletFact } from "@/types/bank";
@@ -13,11 +14,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthUserId(req);
-    const { id: jobId } = await params;
+    const [userId, { id: jobId }] = await Promise.all([getAuthUserId(req), params]);
 
     const [jd] = await db
-      .select()
+      .select({ analysisJson: jdAnalyses.analysisJson })
       .from(jdAnalyses)
       .where(and(eq(jdAnalyses.jobId, jobId), eq(jdAnalyses.userId, userId)))
       .limit(1);
@@ -32,18 +32,9 @@ export async function GET(
         .from(jobs)
         .where(and(eq(jobs.id, jobId), eq(jobs.userId, userId)))
         .limit(1),
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-      db
-        .select()
-        .from(bulletFacts)
-        .where(eq(bulletFacts.userId, userId)),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
     ]);
 
     const report = JdIntelligenceService.analyzeQualifications(

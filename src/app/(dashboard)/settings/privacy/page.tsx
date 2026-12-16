@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Download, Trash2, AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { SettingsNav } from "@/components/settings/SettingsNav";
 import { InlineSpinner } from "@/components/ui/LoadingSkeletons";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 export default function PrivacySettingsPage() {
   const [downloading, setDownloading] = useState(false);
@@ -14,7 +15,7 @@ export default function PrivacySettingsPage() {
   const handleDownloadExport = async () => {
     setDownloading(true);
     try {
-      const res = await fetch("/api/v1/export/account.json");
+      const res = await fetchWithTimeout("/api/v1/export/account.json", {}, 30_000);
       if (!res.ok) throw new Error("Failed to generate data archive");
 
       const blob = await res.blob();
@@ -38,7 +39,7 @@ export default function PrivacySettingsPage() {
     setDeleting(true);
 
     try {
-      const res = await fetch("/api/v1/account", { method: "DELETE" });
+      const res = await fetchWithTimeout("/api/v1/account", { method: "DELETE" }, 30_000);
       if (res.ok) {
         setDeleteStatus("Account purged. Closing the tab shortly.");
         setTimeout(() => {

@@ -97,8 +97,10 @@ export class GitHubImportService {
         throw new Error(`GitHub API error (${metaRes.status}).`);
       }
 
-      const meta = await metaRes.json();
-      const rawReadme = readmeRes && readmeRes.ok ? await readmeRes.text() : "";
+      const [meta, rawReadme] = await Promise.all([
+        metaRes.json(),
+        readmeRes && readmeRes.ok ? readmeRes.text() : Promise.resolve(""),
+      ]);
       const cleanReadme = rawReadme
         .replace(/<!--[\s\S]*?-->/g, "")
         .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
@@ -158,9 +160,17 @@ export class GitHubImportService {
       headers.Authorization = `Bearer ${token.trim()}`;
     }
 
-    const res = await fetch(`https://api.github.com/users/${encodeURIComponent(cleanUser)}/repos?sort=updated&per_page=15`, {
-      headers,
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    let res: Response;
+    try {
+      res = await fetch(`https://api.github.com/users/${encodeURIComponent(cleanUser)}/repos?sort=updated&per_page=15`, {
+        headers,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
     if (res.status === 404) {
       throw new Error(`GitHub user '${cleanUser}' not found.`);

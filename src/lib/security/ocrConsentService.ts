@@ -71,7 +71,7 @@ export class OcrConsentService {
     requiredPolicyVersion: string = CURRENT_OCR_POLICY_VERSION
   ): Promise<boolean> {
     const records = await db
-      .select()
+      .select({ id: userOcrConsents.id })
       .from(userOcrConsents)
       .where(
         and(
@@ -90,7 +90,11 @@ export class OcrConsentService {
    */
   static async getConsentStatus(userId: string): Promise<OcrConsentStatus> {
     const records = await db
-      .select()
+      .select({
+        policyVersion: userOcrConsents.policyVersion,
+        consentedAt: userOcrConsents.consentedAt,
+        revokedAt: userOcrConsents.revokedAt,
+      })
       .from(userOcrConsents)
       .where(eq(userOcrConsents.userId, userId))
       .limit(1);

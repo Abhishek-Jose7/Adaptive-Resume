@@ -8,10 +8,16 @@ import type { ResumeDoc, ResumeBulletDoc, ResumeSectionDoc, ResumeItemDoc } from
 import { compareReverseChronological } from "@/lib/utils/resumeOrderUtils";
 import {
   fetchBankEntriesCached,
+  fetchJobsSummaryCached,
+  fetchMeCached,
+  getCachedJobsSummary,
+  getCachedMeProfile,
+  getCachedVaultSnapshot,
   invalidateJobsCache,
   invalidateResumesCache,
   invalidateVaultCache,
 } from "@/lib/cache/vaultClientCache";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import { emitRouteNavigationStart } from "@/components/layout/DashboardNavigationEnhancer";
 import { analyzeRoleFitAgainstVault, sanitizeRoleTitle, suggestSkillsToAddFromJd } from "@/lib/scoring/roleFitInsight";
 import { SuggestedSkillsPanel } from "@/components/skills/SuggestedSkillsPanel";
@@ -80,7 +86,7 @@ async function loadBankEntries(): Promise<BankEntry[]> {
       params.set("cursorId", cursor.id);
     }
     const page = await readJson<{ items?: BankEntry[]; nextCursor?: { updatedAt: string; id: string } }>(
-      await fetch(`/api/v1/bank/entries?${params.toString()}`, { cache: "no-store" }),
+      await fetchWithTimeout(`/api/v1/bank/entries?${params.toString()}`, { cache: "no-store" }, 20_000),
     );
     items.push(...(page.items || []));
     cursor = page.nextCursor;
@@ -131,22 +137,45 @@ export function AdaptiveResumeWorkspace() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState("Your resume preview will appear here.");
+  const [jobLimit, setJobLimit] = useState(25);
 
-  const refreshJobs = async () => {
-    const response = await fetch("/api/v1/jobs", { cache: "no-store" });
-    const data = await readJson<JobSummary[]>(response);
-    setJobs(Array.isArray(data) ? data : []);
+  const loadJobsSummary = async (signal?: AbortSignal, forceRefresh = false) => {
+    const data = await fetchJobsSummaryCached<JobSummary>({ forceRefresh, signal });
+    return Array.isArray(data) ? data : [];
+  };
+
+  const refreshJobs = async (signal?: AbortSignal) => {
+    const data = await loadJobsSummary(signal, true);
+    if (!signal?.aborted) {
+      setJobs(data);
+    }
   };
 
   useEffect(() => {
-    void refreshJobs().catch(() => undefined);
-    void fetch("/api/v1/me", { cache: "no-store" })
-      .then((response) => response.ok ? response.json() : null)
-      .then((data) => { if (data) setProfile(data); })
+    const controller = new AbortController();
+    let cancelled = false;
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+
+    const cachedJobs = getCachedJobsSummary<JobSummary>();
+    if (cachedJobs) setJobs(cachedJobs);
+    const cachedMe = getCachedMeProfile<Profile>();
+    if (cachedMe) setProfile(cachedMe);
+    const cachedVault = getCachedVaultSnapshot();
+    if (cachedVault?.items?.length) setBankEntries(cachedVault.items);
+
+    void loadJobsSummary(controller.signal)
+      .then((data) => {
+        if (!cancelled) setJobs(data);
+      })
+      .catch(() => undefined);
+    void fetchMeCached<Profile>({ signal: controller.signal })
+      .then((data) => {
+        if (!cancelled && data) setProfile(data);
+      })
       .catch(() => undefined);
     void fetchBankEntriesCached()
       .then((snapshot) => {
-        if (snapshot.items.length > 0) setBankEntries(snapshot.items);
+        if (!cancelled && snapshot.items.length > 0) setBankEntries(snapshot.items);
       })
       .catch(() => undefined);
 
@@ -164,6 +193,12 @@ export function AdaptiveResumeWorkspace() {
     } catch {
       // Ignore sessionStorage access errors
     }
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, []);
 
   const currentResults = run?.results || [];
@@ -449,6 +484,38 @@ export function AdaptiveResumeWorkspace() {
     };
   };
 
+  const requestTailoring = async (
+    jobId: string,
+    payload: { mode: "full_resume"; autoAcceptPassed?: boolean },
+    timeoutMs: number,
+  ) =>
+    fetchWithTimeout(
+      `/api/v1/jobs/${jobId}/tailor`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      timeoutMs,
+    );
+
+  const createResumeRecord = async (payload: {
+    title: string;
+    jobId: string;
+    initialDoc?: ResumeDoc;
+  }) =>
+    readJson<{ id: string }>(
+      await fetchWithTimeout(
+        "/api/v1/resumes",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        20_000,
+      ),
+    );
+
   const runTailorPipeline = async (directToDraft: boolean) => {
     setBusy(true);
     setError(null);
@@ -456,44 +523,31 @@ export function AdaptiveResumeWorkspace() {
     setJob(null);
     setStep(directToDraft ? "Tailoring your draft…" : "Saving the job description…");
     try {
-      const jobPayload = await readJson<{ job: JobSummary }>(await fetch("/api/v1/jobs", {
+      const jobPayload = await readJson<{ job: JobSummary }>(await fetchWithTimeout("/api/v1/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: title.trim() || undefined, company: company.trim() || undefined, rawText: jobText.trim() }),
-      }));
+      }, 20_000));
       const savedJob = jobPayload.job;
       setJob(savedJob);
 
       setStep("Analysing role requirements…");
-      await readJson(await fetch(`/api/v1/jobs/${savedJob.id}/analyze`, { method: "POST" }));
+      await readJson(await fetchWithTimeout(`/api/v1/jobs/${savedJob.id}/analyze`, { method: "POST" }, 45_000));
 
       if (directToDraft) {
         setStep("Adapting bullets & summary to role…");
-        const tailorController = new AbortController();
-        const timeoutId = setTimeout(() => tailorController.abort(), 20000);
         try {
-          await fetch(`/api/v1/jobs/${savedJob.id}/tailor`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "full_resume", autoAcceptPassed: true }),
-            signal: tailorController.signal,
-          });
+          await requestTailoring(savedJob.id, { mode: "full_resume", autoAcceptPassed: true }, 20_000);
         } catch {
           // Proceed with Vault deterministic tailoring if LLM call exceeds 20s
-        } finally {
-          clearTimeout(timeoutId);
         }
 
         setStep("Building your tailored draft…");
         const cleanTitle = sanitizeRoleTitle(savedJob.title, jobText.trim());
-        const created = await readJson<{ id: string }>(await fetch("/api/v1/resumes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: `${cleanTitle !== "Target Role" ? cleanTitle : "Tailored"} resume`,
-            jobId: savedJob.id,
-          }),
-        }));
+        const created = await createResumeRecord({
+          title: `${cleanTitle !== "Target Role" ? cleanTitle : "Tailored"} resume`,
+          jobId: savedJob.id,
+        });
         invalidateVaultCache();
         invalidateJobsCache();
         invalidateResumesCache();
@@ -505,11 +559,7 @@ export function AdaptiveResumeWorkspace() {
 
       setStep("Building a first draft from your records…");
       const [runResponse, entries] = await Promise.all([
-        fetch(`/api/v1/jobs/${savedJob.id}/tailor`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "full_resume" }),
-        }),
+        requestTailoring(savedJob.id, { mode: "full_resume" }, 60_000),
         loadBankEntries(),
       ]);
       const nextRun = await readJson<WorkspaceRun>(runResponse);
@@ -536,11 +586,11 @@ export function AdaptiveResumeWorkspace() {
     if (!run) return;
     setError(null);
     try {
-      const response = await fetch(`/api/v1/ai-runs/${run.id}/${decision}`, {
+      const response = await fetchWithTimeout(`/api/v1/ai-runs/${run.id}/${decision}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bulletId: result.bulletId }),
-      });
+      }, 15_000);
       const updated = await readJson<WorkspaceRun>(response);
       setRun(updated);
     } catch (cause) {
@@ -553,15 +603,11 @@ export function AdaptiveResumeWorkspace() {
     setSaving(true);
     setError(null);
     try {
-      const created = await readJson<{ id: string }>(await fetch("/api/v1/resumes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: `${job.title || "Target role"} resume`,
-          jobId: job.id,
-          initialDoc: buildResumeDocument(),
-        }),
-      }));
+      const created = await createResumeRecord({
+        title: `${job.title || "Target role"} resume`,
+        jobId: job.id,
+        initialDoc: buildResumeDocument(),
+      });
       invalidateVaultCache();
       invalidateJobsCache();
       invalidateResumesCache();
@@ -718,7 +764,39 @@ export function AdaptiveResumeWorkspace() {
       ) : (
         <section id="workspace-history-panel" role="tabpanel" aria-labelledby="workspace-history-tab" className="workspace-history" aria-label="Past job descriptions">
           <div className="workspace-history-heading"><div><h2>Pick up where you left off</h2><p>Open a saved job description to review its match and draft.</p></div><button type="button" className="workspace-text-button" onClick={() => setTab("write")}>New resume</button></div>
-          {jobs.length === 0 ? <div className="workspace-history-empty">No saved jobs yet. Paste a description to begin.</div> : <ul>{jobs.map((item) => <li key={item.id}><button type="button" onClick={() => router.push(`/jobs/${item.id}`)}><span><strong>{item.title || "Untitled role"}</strong><small>{item.company || "Company not added"}</small></span><span className="history-date">{item.createdAt ? new Date(item.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}<ArrowUpRight size={16} aria-hidden="true" /></span></button></li>)}</ul>}
+          {jobs.length === 0 ? (
+            <div className="workspace-history-empty">No saved jobs yet. Paste a description to begin.</div>
+          ) : (
+            <>
+              <ul>
+                {jobs.slice(0, jobLimit).map((item) => (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => router.push(`/jobs/${item.id}`)}>
+                      <span>
+                        <strong>{item.title || "Untitled role"}</strong>
+                        <small>{item.company || "Company not added"}</small>
+                      </span>
+                      <span className="history-date">
+                        {item.createdAt ? new Date(item.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {jobs.length > jobLimit && (
+                <div className="mt-3 flex justify-center">
+                  <button
+                    type="button"
+                    className="workspace-text-button"
+                    onClick={() => setJobLimit((prev) => prev + 25)}
+                  >
+                    Show more ({jobs.length - jobLimit} remaining)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </section>
       )}
     </section>

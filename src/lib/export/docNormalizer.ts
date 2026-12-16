@@ -10,6 +10,7 @@ import {
 } from "@/types/resume";
 import { consolidateAwardsForDisplay } from "@/lib/tailoring/projectAngleSelector";
 import { sanitizeBullets } from "@/lib/utils/projectUtils";
+import { extractAndNormalizeLinks, normalizeExternalUrl } from "@/lib/export/linkUtils";
 
 export interface NormalizedCustomSection {
   id: string;
@@ -143,15 +144,20 @@ export function normalizeResumeForExport(doc: ResumeDoc): NormalizedExportResume
     if (doc.projects && doc.projects.length > 0) {
       projects = doc.projects.map((p) => ({
         ...p,
+        url: p.url ? normalizeExternalUrl(p.url) || undefined : undefined,
         bullets: sanitizeBullets(p.bullets),
       }));
     } else if (projSec?.items?.length) {
-      projects = projSec.items.map((it) => ({
-        id: it.id,
-        name: it.title || "",
-        role: it.organization || undefined,
-        bullets: sanitizeBullets(toBulletDocs(it.bullets)),
-      }));
+      projects = projSec.items.map((it) => {
+        const legacyUrl = (it as unknown as { url?: string; link?: string }).url || (it as unknown as { link?: string }).link;
+        return {
+          id: it.id,
+          name: it.title || "",
+          role: it.organization || undefined,
+          url: legacyUrl ? normalizeExternalUrl(legacyUrl) || undefined : undefined,
+          bullets: sanitizeBullets(toBulletDocs(it.bullets)),
+        };
+      });
     }
   }
 
@@ -226,7 +232,7 @@ export function normalizeResumeForExport(doc: ResumeDoc): NormalizedExportResume
     email: profile.email,
     phone: profile.phone,
     location: profile.location,
-    links: (profile.links || []).filter((l) => Boolean(l?.url)),
+    links: extractAndNormalizeLinks(doc),
     summary: isSectionVisible(doc, ["profile"]) ? profile.summary : undefined,
     pageSize,
     orderedSectionTypes: allCandidateTypes,

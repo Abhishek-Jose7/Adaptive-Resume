@@ -10,6 +10,7 @@ import { ProjectRecommendationPanel } from "@/components/jobs/ProjectRecommendat
 import { SkillsRoadmapView } from "@/components/roadmap/SkillsRoadmapView";
 import { Sparkles, ArrowLeft, ExternalLink, Save, Edit, RefreshCw, FileText, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 export default function JobDetailPage() {
   const params = useParams();
@@ -26,33 +27,53 @@ export default function JobDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | "projects" | "roadmap">("overview");
 
-  const fetchJobData = useCallback(async () => {
+  const requestJobRecord = useCallback(
+    async (init?: RequestInit) =>
+      fetchWithTimeout(`/api/v1/jobs/${jobId}`, init, 20_000),
+    [jobId],
+  );
+
+  const requestJobAnalyze = useCallback(
+    async (init?: RequestInit) =>
+      fetchWithTimeout(`/api/v1/jobs/${jobId}/analyze`, init, 45_000),
+    [jobId],
+  );
+
+  const fetchJobData = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}`);
+      const res = await requestJobRecord({ signal });
       if (!res.ok) throw new Error("Job not found");
       const data = await res.json();
+      if (signal?.aborted) return;
       setJob(data.job);
       setEditedText(data.job.rawText);
       if (data.analysis) {
         setAnalysis(data.analysis.analysisJson);
       }
     } catch (err: any) {
-      setError(err.message);
+      if (err?.name !== "AbortError" && !signal?.aborted) {
+        setError(err.message);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [jobId]);
+  }, [requestJobRecord]);
 
   useEffect(() => {
-    if (jobId) fetchJobData();
+    if (!jobId) return;
+    const controller = new AbortController();
+    void fetchJobData(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [jobId, fetchJobData]);
 
   const handleRunAnalysis = async () => {
     setAnalyzing(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}/analyze`, { method: "POST" });
+      const res = await requestJobAnalyze({ method: "POST" });
       if (!res.ok) throw new Error("Analysis failed");
       const data = await res.json();
       setAnalysis(data.analysis);
@@ -65,7 +86,7 @@ export default function JobDetailPage() {
 
   const handleSaveEditedText = async () => {
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}`, {
+      const res = await requestJobRecord({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rawText: editedText }),
@@ -74,14 +95,14 @@ export default function JobDetailPage() {
       const updated = await res.json();
       setJob(updated);
       setIsEditingText(false);
-      handleRunAnalysis();
+      void handleRunAnalysis();
     } catch (err: any) {
       setError(err.message);
     }
   };
 
   const handleKeywordsUpdated = async (updatedKeywords: JDKeyword[]) => {
-    const res = await fetch(`/api/v1/jobs/${jobId}/analyze`, {
+    const res = await requestJobAnalyze({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ keywords: updatedKeywords }),
@@ -197,14 +218,18 @@ export default function JobDetailPage() {
               onClick={async () => {
                 setCreatingResume(true);
                 try {
-                  const res = await fetch("/api/v1/resumes", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      title: `${job.title}${job.company ? ` — ${job.company}` : ""} Resume`,
-                      jobId: job.id,
-                    }),
-                  });
+                  const res = await fetchWithTimeout(
+                    "/api/v1/resumes",
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        title: `${job.title}${job.company ? ` — ${job.company}` : ""} Resume`,
+                        jobId: job.id,
+                      }),
+                    },
+                    20_000,
+                  );
                   if (!res.ok) throw new Error("Failed to create resume draft");
                   const created = await res.json();
                   const payload = created?.data ?? created;

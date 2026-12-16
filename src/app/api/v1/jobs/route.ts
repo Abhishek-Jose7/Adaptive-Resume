@@ -8,6 +8,19 @@ import { sanitizeRoleTitle } from "@/lib/scoring/roleFitInsight";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
 import { z } from "zod";
 
+const FULL_JOB_COLUMNS = {
+  id: jobs.id,
+  userId: jobs.userId,
+  title: jobs.title,
+  company: jobs.company,
+  location: jobs.location,
+  sourceUrl: jobs.sourceUrl,
+  rawText: jobs.rawText,
+  contentHash: jobs.contentHash,
+  createdAt: jobs.createdAt,
+  updatedAt: jobs.updatedAt,
+};
+
 const IngestJobSchema = z.object({
   url: z.string().url().optional(),
   title: z.string().optional(),
@@ -37,16 +50,18 @@ export async function GET(req: NextRequest) {
         })
         .from(jobs)
         .where(eq(jobs.userId, user.userId))
-        .orderBy(desc(jobs.createdAt));
+        .orderBy(desc(jobs.createdAt))
+        .limit(200);
 
       return apiSuccess(summaryJobs);
     }
 
     const userJobs = await db
-      .select()
+      .select(FULL_JOB_COLUMNS)
       .from(jobs)
       .where(eq(jobs.userId, user.userId))
-      .orderBy(desc(jobs.createdAt));
+      .orderBy(desc(jobs.createdAt))
+      .limit(100);
 
     return apiSuccess(userJobs);
   } catch (error) {
@@ -85,7 +100,7 @@ export async function POST(req: NextRequest) {
 
     // Deduplication check: check if this user already saved this exact JD content
     const [existing] = await db
-      .select()
+      .select(FULL_JOB_COLUMNS)
       .from(jobs)
       .where(and(eq(jobs.userId, user.userId), eq(jobs.contentHash, contentHash)))
       .limit(1);
@@ -104,18 +119,20 @@ export async function POST(req: NextRequest) {
 
     const jobId = `job_${crypto.randomUUID()}`;
 
-    await db.insert(jobs).values({
-      id: jobId,
-      userId: user.userId,
-      title: resolvedTitle || "Target Role",
-      company: company || "Target Company",
-      location: location || null,
-      sourceUrl: sourceUrl || null,
-      rawText: rawText.trim(),
-      contentHash,
-    });
+    const [created] = await db
+      .insert(jobs)
+      .values({
+        id: jobId,
+        userId: user.userId,
+        title: resolvedTitle || "Target Role",
+        company: company || "Target Company",
+        location: location || null,
+        sourceUrl: sourceUrl || null,
+        rawText: rawText.trim(),
+        contentHash,
+      })
+      .returning(FULL_JOB_COLUMNS);
 
-    const [created] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
     return apiSuccess({ job: created, isExisting: false }, 201);
   } catch (error) {
     return handleApiError(error);

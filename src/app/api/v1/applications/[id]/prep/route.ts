@@ -8,8 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: applicationId } = await params;
+    const [user, { id: applicationId }] = await Promise.all([getAuthenticatedUser(req), params]);
 
     const prep = await InterviewPrepService.generateApplicationPrep(user.userId, applicationId);
     return apiSuccess(prep);

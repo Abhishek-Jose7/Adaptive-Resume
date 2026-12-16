@@ -2,6 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import { SettingsNav } from "@/components/settings/SettingsNav";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
+import {
+  fetchSettingsCached,
+  getCachedWorkspaceSettings,
+  invalidateSettingsCache,
+  setCachedWorkspaceSettings,
+} from "@/lib/cache/vaultClientCache";
 import { CheckCircle2, AlertCircle, Save, RefreshCw, FileText, Globe2, Shield } from "lucide-react";
 
 interface WorkspaceSettings {
@@ -39,26 +46,34 @@ export default function WorkspaceSettingsPage() {
   const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/v1/settings", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Could not load workspace settings");
-        return res.json();
-      })
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const cachedRaw = getCachedWorkspaceSettings<Record<string, any>>();
+    const cachedData = cachedRaw?.data ?? cachedRaw;
+    if (cachedData) {
+      setSettings((prev) => ({ ...prev, ...cachedData }));
+      setLoading(false);
+    }
+
+    fetchSettingsCached<Record<string, any>>({ signal: controller.signal })
       .then((json) => {
         const data = json?.data ?? json;
-        if (active && data) {
+        if (!cancelled && data) {
           setSettings((prev) => ({ ...prev, ...data }));
         }
       })
       .catch((err) => {
-        if (active) setStatus({ type: "error", text: err?.message || "Failed to load settings" });
+        if (!cancelled && (err as Error)?.name !== "AbortError") {
+          setStatus({ type: "error", text: err?.message || "Failed to load settings" });
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!cancelled) setLoading(false);
       });
     return () => {
-      active = false;
+      cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -67,24 +82,30 @@ export default function WorkspaceSettingsPage() {
     setSaving(true);
     setStatus(null);
     try {
-      const res = await fetch("/api/v1/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          defaultPageSize: settings.defaultPageSize,
-          defaultTemplateId: settings.defaultTemplateId,
-          themePreference: settings.themePreference,
-          retentionPolicy: settings.retentionPolicy,
-          portfolioTheme: settings.portfolioTheme,
-          showViewCounters: settings.showViewCounters,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/settings",
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            defaultPageSize: settings.defaultPageSize,
+            defaultTemplateId: settings.defaultTemplateId,
+            themePreference: settings.themePreference,
+            retentionPolicy: settings.retentionPolicy,
+            portfolioTheme: settings.portfolioTheme,
+            showViewCounters: settings.showViewCounters,
+          }),
+        },
+        15_000,
+      );
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error?.message || "Failed to save settings");
       }
+      invalidateSettingsCache();
       const updated = json?.data ?? json;
       setSettings((prev) => ({ ...prev, ...updated }));
+      setCachedWorkspaceSettings(updated);
       setStatus({ type: "success", text: "Workspace settings saved to your account." });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save settings";

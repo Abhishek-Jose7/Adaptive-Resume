@@ -66,9 +66,9 @@
   --color-seaglass: #becbbf;
   --color-chalk: #ffffff;
   --color-blackberry: #10241c;
-  --font-display: "Instrument Sans", sans-serif;
-  --font-body: "Instrument Sans", sans-serif;
-  --font-outlier: "DM Mono", monospace;
+  --font-display: var(--font-instrument), "Instrument Sans", sans-serif;
+  --font-body: var(--font-instrument), "Instrument Sans", sans-serif;
+  --font-outlier: var(--font-dm-mono), "DM Mono", monospace;
   --radius-control: 3px;
   --radius-panel: 4px;
   --radius-pill: 999px;

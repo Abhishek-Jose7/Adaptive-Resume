@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { getAuthUserId } from "@/lib/auth/clerk";
 import { db } from "@/lib/db/client";
-import { jdAnalyses, bankEntries, achievementBullets, bulletFacts, resumeDocuments, resumeVersions } from "@/lib/db/schema";
+import { jdAnalyses, bankEntries, achievementBullets, resumeVersions } from "@/lib/db/schema";
+import { BANK_ENTRY_COLUMNS, ACHIEVEMENT_BULLET_COLUMNS } from "@/lib/db/projections";
 import { eq, and, desc } from "drizzle-orm";
 import { MatchScoreEngine } from "@/lib/scoring/matchScoreEngine";
 import { GapReportEngine } from "@/lib/scoring/gapReportEngine";
@@ -14,33 +15,53 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const userId = await getAuthUserId(req);
+  const [userId, { id: jobId }] = await Promise.all([getAuthUserId(req), params]);
   if (!userId) {
     return errorResponse("UNAUTHENTICATED", "Authentication required", 401);
   }
-
-  const { id: jobId } = await params;
 
   try {
     const body = await req.json().catch(() => ({}));
     let { resumeDoc, resumeVersionId } = body;
 
-    // If resumeDoc not provided in body, fetch latest resume version
-    if (!resumeDoc && resumeVersionId) {
-      const vList = await db
-        .select()
-        .from(resumeVersions)
-        .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.id, resumeVersionId)))
-        .limit(1);
-      if (vList.length > 0) {
-        resumeDoc = vList[0].resumeDocJson as unknown as ResumeDoc;
-      }
+    // Fetch JD analysis, optional explicit version, and vault grounding data in parallel
+    const [jdList, specificVersions, userEntries, userBullets] = await Promise.all([
+      db
+        .select({ analysisJson: jdAnalyses.analysisJson })
+        .from(jdAnalyses)
+        .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
+        .limit(1),
+      !resumeDoc && resumeVersionId
+        ? db
+            .select({ resumeDocJson: resumeVersions.resumeDocJson })
+            .from(resumeVersions)
+            .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.id, resumeVersionId)))
+            .limit(1)
+        : Promise.resolve([]),
+      db
+        .select(BANK_ENTRY_COLUMNS)
+        .from(bankEntries)
+        .where(eq(bankEntries.userId, userId))
+        .limit(250),
+      db
+        .select(ACHIEVEMENT_BULLET_COLUMNS)
+        .from(achievementBullets)
+        .where(eq(achievementBullets.userId, userId))
+        .limit(1500),
+    ]);
+
+    if (jdList.length === 0) {
+      return errorResponse("NOT_FOUND", "JD analysis not found for job. Analyze JD first.", 404);
+    }
+
+    if (!resumeDoc && specificVersions.length > 0) {
+      resumeDoc = specificVersions[0].resumeDocJson as unknown as ResumeDoc;
     }
 
     if (!resumeDoc) {
       // Find latest working resume version for user
       const vList = await db
-        .select()
+        .select({ resumeDocJson: resumeVersions.resumeDocJson })
         .from(resumeVersions)
         .where(eq(resumeVersions.userId, userId))
         .orderBy(desc(resumeVersions.createdAt))
@@ -51,29 +72,7 @@ export async function POST(
       }
     }
 
-    // Fetch JD Analysis
-    const jdList = await db
-      .select()
-      .from(jdAnalyses)
-      .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
-      .limit(1);
-
-    if (jdList.length === 0) {
-      return errorResponse("NOT_FOUND", "JD analysis not found for job. Analyze JD first.", 404);
-    }
-
     const jdAnalysis = jdList[0].analysisJson as unknown as JDAnalysis;
-
-    // Fetch Bank entries for grounding verification
-    const userEntries = await db
-      .select()
-      .from(bankEntries)
-      .where(eq(bankEntries.userId, userId));
-
-    const userBullets = await db
-      .select()
-      .from(achievementBullets)
-      .where(eq(achievementBullets.userId, userId));
 
     const bulletsByEntry = new Map<string, AchievementBullet[]>();
     for (const b of userBullets) {

@@ -47,6 +47,8 @@ export class GeminiAdapter implements LlmProvider {
 
     while (attempts < maxAttempts) {
       attempts++;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
       try {
         const response = await fetch(endpoint, {
           method: "POST",
@@ -54,7 +56,9 @@ export class GeminiAdapter implements LlmProvider {
             "Content-Type": "application/json",
           },
           body: JSON.stringify(body),
+          signal: controller.signal,
         });
+        clearTimeout(timeoutId);
 
         if (response.status === 429) {
           const retryAfter = response.headers.get("retry-after");
@@ -90,6 +94,7 @@ export class GeminiAdapter implements LlmProvider {
           usage,
         };
       } catch (err) {
+        clearTimeout(timeoutId);
         if (attempts >= maxAttempts) throw err;
         await new Promise((resolve) => setTimeout(resolve, delay));
         delay *= 2;

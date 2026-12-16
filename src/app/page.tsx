@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import { Show } from "@clerk/nextjs";
 import { FigmaLanding } from "@/components/landing/FigmaLanding";

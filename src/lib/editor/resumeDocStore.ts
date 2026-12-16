@@ -161,6 +161,21 @@ export class ResumeDocStore {
     this.pushState(newDoc);
   }
 
+  updateProfileLinks(links: ResumeProfile["links"], markCustomized = true) {
+    const newDoc: ResumeDoc = {
+      ...this.state.doc,
+      profile: {
+        ...this.state.doc.profile,
+        links,
+      },
+      metadata: {
+        ...this.state.doc.metadata,
+        ...(markCustomized ? { customizedLinks: true } : {}),
+      },
+    };
+    this.pushState(newDoc);
+  }
+
   setTemplateId(templateId: string) {
     const newDoc: ResumeDoc = {
       ...this.state.doc,

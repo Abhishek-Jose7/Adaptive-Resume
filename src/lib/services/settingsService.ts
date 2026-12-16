@@ -41,7 +41,18 @@ export const DEFAULT_WORKSPACE_SETTINGS: Omit<WorkspaceSettingsRecord, "userId" 
   privacyTermsVersion: "2026-11-18",
 };
 
-function normalizeRecord(userId: string, row?: typeof userSettings.$inferSelect | null): WorkspaceSettingsRecord {
+const SETTINGS_COLUMNS = {
+  defaultPageSize: userSettings.defaultPageSize,
+  defaultTemplateId: userSettings.defaultTemplateId,
+  themePreference: userSettings.themePreference,
+  retentionPolicy: userSettings.retentionPolicy,
+  portfolioTheme: userSettings.portfolioTheme,
+  showViewCounters: userSettings.showViewCounters,
+  privacyTermsVersion: userSettings.privacyTermsVersion,
+  updatedAt: userSettings.updatedAt,
+};
+
+function normalizeRecord(userId: string, row?: Partial<typeof userSettings.$inferSelect> | null): WorkspaceSettingsRecord {
   if (!row) {
     return {
       userId,
@@ -66,7 +77,7 @@ export class SettingsService {
   static async getUserSettings(userId: string): Promise<WorkspaceSettingsRecord> {
     try {
       const rows = await db
-        .select()
+        .select(SETTINGS_COLUMNS)
         .from(userSettings)
         .where(eq(userSettings.userId, userId))
         .limit(1);
@@ -90,7 +101,7 @@ export class SettingsService {
       }
 
       const refetch = await db
-        .select()
+        .select(SETTINGS_COLUMNS)
         .from(userSettings)
         .where(eq(userSettings.userId, userId))
         .limit(1);

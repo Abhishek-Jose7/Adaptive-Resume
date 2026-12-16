@@ -1,0 +1,628 @@
+{
+  "version": 1,
+  "routes": {
+    "/": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 7,
+      "heavyImports": 0
+    },
+    "/api/v1/account": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/ai-runs/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/ai-runs/:param/accept": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/ai-runs/:param/reject": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/applications": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/applications/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/applications/:param/follow-up": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/applications/:param/interviews": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/applications/:param/interviews/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/applications/:param/prep": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/bank/bullets/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/bank/bullets/:param/rewrite": {
+      "dbCalls": 3,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/bank/entries": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/bank/entries/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/bank/entries/:param/bullets": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/bank/entries/:param/bullets/reorder": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 2,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/bank/entries/bulk": {
+      "dbCalls": 1,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/career-graph": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/career-graph/edge/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/cover-letters": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/cover-letters/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/export/account.json": {
+      "dbCalls": 26,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/imports": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/imports/:param": {
+      "dbCalls": 2,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/imports/:param/commit": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/imports/:param/parse": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/imports/:param/reject": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/imports/github": {
+      "dbCalls": 0,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/imports/parse-resume": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/interview-chat": {
+      "dbCalls": 2,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/interview-chat/repo-context": {
+      "dbCalls": 0,
+      "outboundFetches": 4,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs": {
+      "dbCalls": 5,
+      "outboundFetches": 1,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs/:param": {
+      "dbCalls": 4,
+      "outboundFetches": 1,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs/:param/analyze": {
+      "dbCalls": 5,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs/:param/intelligence": {
+      "dbCalls": 2,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs/:param/match-score": {
+      "dbCalls": 5,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs/:param/project-recommendations": {
+      "dbCalls": 1,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs/:param/skills-roadmap": {
+      "dbCalls": 1,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/jobs/:param/tailor": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/me": {
+      "dbCalls": 3,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/ocr": {
+      "dbCalls": 2,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/ocr/consent": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/overview/analyze-role": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/provider-credentials": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/provider-credentials/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/provider-credentials/:param/test": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/public/s/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/public/u/:param": {
+      "dbCalls": 6,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/quantification": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resume-versions/:param/branch": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resume-versions/:param/finalize": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resume-versions/:param/restore": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resume-versions/diff": {
+      "dbCalls": 2,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/bullets/tailor": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/export/docx": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/export/txt": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/provenance": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/quality-gate": {
+      "dbCalls": 1,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/regenerate": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/sync-to-vault": {
+      "dbCalls": 0,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/resumes/:param/versions": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/settings": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/shares": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/shares/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/api/v1/usage/limits": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/applications": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 8,
+      "heavyImports": 0
+    },
+    "/bank": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 11,
+      "heavyImports": 0
+    },
+    "/bank/intake": {
+      "dbCalls": 0,
+      "outboundFetches": 5,
+      "sequentialAwaits": 0,
+      "clientComponents": 8,
+      "heavyImports": 0
+    },
+    "/chat": {
+      "dbCalls": 0,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0
+    },
+    "/cover-letters": {
+      "dbCalls": 0,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 4,
+      "heavyImports": 0
+    },
+    "/cover-letters/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0
+    },
+    "/jobs": {
+      "dbCalls": 0,
+      "outboundFetches": 2,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0
+    },
+    "/jobs/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 9,
+      "heavyImports": 0
+    },
+    "/privacy": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 1,
+      "heavyImports": 0
+    },
+    "/profile": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 4,
+      "heavyImports": 0
+    },
+    "/resumes": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0
+    },
+    "/resumes/:param/edit": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 20,
+      "heavyImports": 0
+    },
+    "/resumes/:param/print": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 9,
+      "heavyImports": 0
+    },
+    "/s/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 9,
+      "heavyImports": 0
+    },
+    "/settings": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0
+    },
+    "/settings/privacy": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 6,
+      "heavyImports": 0
+    },
+    "/settings/providers": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 6,
+      "heavyImports": 0
+    },
+    "/settings/usage": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 6,
+      "heavyImports": 0
+    },
+    "/sign-in/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/sign-up/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0
+    },
+    "/u/:param": {
+      "dbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 1,
+      "heavyImports": 0
+    }
+  }
+}

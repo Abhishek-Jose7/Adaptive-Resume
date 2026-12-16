@@ -40,6 +40,11 @@ export interface ResumeSectionDoc {
   items: ResumeItemDoc[];
 }
 
+export interface ResumeLink {
+  label: string;
+  url: string;
+}
+
 export interface ResumeProfileDoc {
   name: string;
   fullName?: string;
@@ -48,7 +53,7 @@ export interface ResumeProfileDoc {
   email?: string;
   phone?: string;
   location?: string;
-  links: Array<{ label: string; url: string }>;
+  links: ResumeLink[];
 }
 
 export type ResumeProfile = ResumeProfileDoc;
@@ -125,6 +130,7 @@ export interface ResumeMetadataDoc {
   jdHash?: string;
   promptVersion?: string;
   preserveManualOrder?: boolean;
+  customizedLinks?: boolean;
 }
 
 export interface ResumeDoc {

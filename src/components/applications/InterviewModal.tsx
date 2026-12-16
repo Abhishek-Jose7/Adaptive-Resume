@@ -17,6 +17,7 @@ import {
   Mail,
 } from "lucide-react";
 import { ApplicationInterview } from "@/types/bank";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface StarStory {
   id: string;
@@ -94,67 +95,97 @@ export function InterviewModal({
   const [roundEmailDraft, setRoundEmailDraft] = useState<{ title: string; content: string } | null>(null);
   const [draftingThankYou, setDraftingThankYou] = useState(false);
 
-  const fetchApplicationDetails = useCallback(async () => {
+  const fetchApplicationDetails = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/applications/${applicationId}`);
-      if (res.ok) {
+      const res = await fetchWithTimeout(
+        `/api/v1/applications/${applicationId}`,
+        { signal },
+        20_000,
+      );
+      if (res.ok && !signal?.aborted) {
         const json = await res.json();
         const data = json?.data ?? json;
         setInterviews(data.interviews || []);
         setRoundNumber((data.interviews?.length || 0) + 1);
       }
     } catch (err) {
-      console.error(err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error(err);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, [applicationId]);
 
-  const fetchPrepPacket = useCallback(async () => {
+  const fetchPrepPacket = useCallback(async (signal?: AbortSignal) => {
     setPrepLoading(true);
     try {
-      const res = await fetch(`/api/v1/applications/${applicationId}/prep`);
-      if (res.ok) {
+      const res = await fetchWithTimeout(
+        `/api/v1/applications/${applicationId}/prep`,
+        { signal },
+        30_000,
+      );
+      if (res.ok && !signal?.aborted) {
         const json = await res.json();
         setPrepData(json?.data ?? json);
       }
     } catch (err) {
-      console.error("Failed to load interview prep packet", err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error("Failed to load interview prep packet", err);
+      }
     } finally {
-      setPrepLoading(false);
+      if (!signal?.aborted) {
+        setPrepLoading(false);
+      }
     }
   }, [applicationId]);
 
   useEffect(() => {
-    if (isOpen && applicationId) {
-      fetchApplicationDetails();
-      fetchPrepPacket();
-      setIsAdding(false);
-      setEditingId(null);
-      setRoundEmailDraft(null);
-      setActiveModalTab("rounds");
-    }
+    if (!isOpen || !applicationId) return;
+    const controller = new AbortController();
+    void fetchApplicationDetails(controller.signal);
+    void fetchPrepPacket(controller.signal);
+    setIsAdding(false);
+    setEditingId(null);
+    setRoundEmailDraft(null);
+    setActiveModalTab("rounds");
+    return () => {
+      controller.abort();
+    };
   }, [isOpen, applicationId, fetchApplicationDetails, fetchPrepPacket]);
 
   if (!isOpen) return null;
+
+  const mutateInterviewRound = async (interviewId: string, init: RequestInit) =>
+    fetchWithTimeout(
+      `/api/v1/applications/${applicationId}/interviews/${interviewId}`,
+      init,
+      15_000,
+    );
 
   const handleAddInterview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roundName.trim()) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/v1/applications/${applicationId}/interviews`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          roundName: roundName.trim(),
-          roundNumber: Number(roundNumber),
-          scheduledAt: scheduledAt || null,
-          interviewers: interviewers.trim() || undefined,
-          prepNotes: prepNotes.trim() || undefined,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/applications/${applicationId}/interviews`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roundName: roundName.trim(),
+            roundNumber: Number(roundNumber),
+            scheduledAt: scheduledAt || null,
+            interviewers: interviewers.trim() || undefined,
+            prepNotes: prepNotes.trim() || undefined,
+          }),
+        },
+        15_000,
+      );
 
       if (!res.ok) throw new Error("Failed to add interview round");
       await fetchApplicationDetails();
@@ -172,17 +203,14 @@ export function InterviewModal({
 
   const handleUpdateStatus = async (interviewId: string) => {
     try {
-      const res = await fetch(
-        `/api/v1/applications/${applicationId}/interviews/${interviewId}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            status: editStatus,
-            feedbackNotes: editFeedback.trim() || undefined,
-          }),
-        }
-      );
+      const res = await mutateInterviewRound(interviewId, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: editStatus,
+          feedbackNotes: editFeedback.trim() || undefined,
+        }),
+      });
       if (!res.ok) throw new Error("Failed to update interview");
       await fetchApplicationDetails();
       setEditingId(null);
@@ -195,10 +223,7 @@ export function InterviewModal({
   const handleDeleteInterview = async (interviewId: string) => {
     if (!confirm("Are you sure you want to remove this interview round?")) return;
     try {
-      const res = await fetch(
-        `/api/v1/applications/${applicationId}/interviews/${interviewId}`,
-        { method: "DELETE" }
-      );
+      const res = await mutateInterviewRound(interviewId, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete interview");
       await fetchApplicationDetails();
       if (onInterviewUpdated) onInterviewUpdated();
@@ -587,15 +612,19 @@ export function InterviewModal({
                             onClick={async () => {
                               setDraftingThankYou(true);
                               try {
-                                const res = await fetch(`/api/v1/applications/${applicationId}/follow-up`, {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    kind: "thank_you",
-                                    roundId: int.id,
-                                    saveToCoverLetters: true,
-                                  }),
-                                });
+                                const res = await fetchWithTimeout(
+                                  `/api/v1/applications/${applicationId}/follow-up`,
+                                  {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      kind: "thank_you",
+                                      roundId: int.id,
+                                      saveToCoverLetters: true,
+                                    }),
+                                  },
+                                  45_000,
+                                );
                                 const json = await res.json();
                                 if (res.ok) {
                                   const payload = json?.data ?? json;

@@ -33,6 +33,14 @@ import {
   insertFittedProjectIntoDoc,
 } from "@/lib/tailoring/vaultProjectBuilder";
 import { cleanBulletText, collapseBulletNewlines } from "@/lib/utils/projectUtils";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
+import {
+  detectLinkProvider,
+  extractGitHubUsername,
+  extractLinkedInHandle,
+  normalizeExternalUrl,
+  upsertProviderLink,
+} from "@/lib/export/linkUtils";
 
 interface Props {
   store: ResumeDocStore;
@@ -76,11 +84,15 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
     }
   }, [activeTab, showVaultPicker, loadVaultProjects]);
 
-  const loadProvenance = useCallback(async () => {
+  const loadProvenance = useCallback(async (signal?: AbortSignal) => {
     if (!resumeId) return;
     try {
-      const res = await fetch(`/api/v1/resumes/${resumeId}/provenance`, { cache: "no-store" });
-      if (res.ok) {
+      const res = await fetchWithTimeout(
+        `/api/v1/resumes/${resumeId}/provenance`,
+        { cache: "no-store", signal },
+        20_000,
+      );
+      if (res.ok && !signal?.aborted) {
         const json = await res.json();
         setProvenanceData(json?.data ?? json);
       }
@@ -90,7 +102,11 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
   }, [resumeId]);
 
   useEffect(() => {
-    loadProvenance();
+    const controller = new AbortController();
+    void loadProvenance(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [loadProvenance]);
 
   const experiences = doc.experience || [];
@@ -213,7 +229,7 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
           <p className="text-[11px] text-graphite">
             Reorder sections or toggle their visibility on the rendered resume:
           </p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {currentOrder.map((secName, idx) => {
               const isHidden = (doc.sections || []).find((s) => s.type === secName)?.visible === false;
               return (
@@ -262,7 +278,7 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
         {activeTab === "profile" && (
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-ink border-b pb-1">Candidate Profile</h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-graphite mb-1">Full Name</label>
                 <input
@@ -305,7 +321,7 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
                   placeholder="e.g. +1 (555) 019-2831"
                 />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-graphite mb-1">Location</label>
                 <input
                   type="text"
@@ -315,7 +331,210 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
                   placeholder="e.g. Seattle, WA (or Remote)"
                 />
               </div>
-              <div className="col-span-2">
+              {(() => {
+                const links = doc.profile.links || [];
+                const githubLink = links.find((l) => detectLinkProvider(l.url, l.label) === "github");
+                const linkedinLink = links.find((l) => detectLinkProvider(l.url, l.label) === "linkedin");
+                const portfolioLink = links.find((l) => detectLinkProvider(l.url, l.label) === "portfolio");
+                const otherLinks = links
+                  .map((l, idx) => ({ l, idx, provider: detectLinkProvider(l.url, l.label) }))
+                  .filter((item) => item.provider !== "github" && item.provider !== "linkedin" && item.l !== portfolioLink);
+
+                const ghHandle = githubLink ? extractGitHubUsername(githubLink.url, githubLink.label) : null;
+                const liHandle = linkedinLink ? extractLinkedInHandle(linkedinLink.url, linkedinLink.label) : null;
+
+                return (
+                  <div className="sm:col-span-2 pt-2 border-t border-black/10 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-ink">Profile Links</p>
+                        <p className="text-[11px] text-graphite">
+                          Hyperlinked in Send PDF · Shown as clean handles (e.g. GitHub - username) in Print PDF
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          store.updateProfileLinks([...links, { label: "Link", url: "" }], true)
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded border border-black/15 bg-white hover:bg-paper text-ink"
+                      >
+                        <Plus className="w-3 h-3" /> Add Link
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs font-semibold text-graphite">GitHub URL or Username</label>
+                          {ghHandle && (
+                            <span className="text-[10px] font-mono text-stamp truncate max-w-[140px]">
+                              Print: GitHub - {ghHandle}
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={githubLink?.url || ""}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (!raw.trim()) {
+                              store.updateProfileLinks(upsertProviderLink(links, "github", ""), true);
+                              return;
+                            }
+                            const nextUrl = /^https?:\/\//i.test(raw.trim()) ? raw : raw.trim();
+                            const existingIdx = links.findIndex(
+                              (l) => detectLinkProvider(l.url, l.label) === "github"
+                            );
+                            const nextLinks =
+                              existingIdx >= 0
+                                ? links.map((l, idx) =>
+                                    idx === existingIdx ? { label: "GitHub", url: nextUrl } : l
+                                  )
+                                : [...links, { label: "GitHub", url: nextUrl }];
+                            store.updateProfileLinks(nextLinks, true);
+                          }}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim();
+                            if (val) {
+                              store.updateProfileLinks(upsertProviderLink(links, "github", val), true);
+                            }
+                          }}
+                          className="w-full text-xs border rounded-md p-2 focus:ring-1 focus:ring-stamp"
+                          placeholder="https://github.com/username"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs font-semibold text-graphite">LinkedIn URL or Handle</label>
+                          {liHandle && (
+                            <span className="text-[10px] font-mono text-stamp truncate max-w-[140px]">
+                              Print: LinkedIn - {liHandle}
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={linkedinLink?.url || ""}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (!raw.trim()) {
+                              store.updateProfileLinks(upsertProviderLink(links, "linkedin", ""), true);
+                              return;
+                            }
+                            const nextUrl = raw.trim();
+                            const existingIdx = links.findIndex(
+                              (l) => detectLinkProvider(l.url, l.label) === "linkedin"
+                            );
+                            const nextLinks =
+                              existingIdx >= 0
+                                ? links.map((l, idx) =>
+                                    idx === existingIdx ? { label: "LinkedIn", url: nextUrl } : l
+                                  )
+                                : [...links, { label: "LinkedIn", url: nextUrl }];
+                            store.updateProfileLinks(nextLinks, true);
+                          }}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim();
+                            if (val) {
+                              store.updateProfileLinks(upsertProviderLink(links, "linkedin", val), true);
+                            }
+                          }}
+                          className="w-full text-xs border rounded-md p-2 focus:ring-1 focus:ring-stamp"
+                          placeholder="https://linkedin.com/in/your-handle"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-graphite mb-1">
+                          Portfolio / Personal Site
+                        </label>
+                        <input
+                          type="text"
+                          value={portfolioLink?.url || ""}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (!raw.trim()) {
+                              store.updateProfileLinks(
+                                links.filter((l) => l !== portfolioLink),
+                                true
+                              );
+                              return;
+                            }
+                            const existingIdx = portfolioLink ? links.indexOf(portfolioLink) : -1;
+                            const nextLinks =
+                              existingIdx >= 0
+                                ? links.map((l, idx) =>
+                                    idx === existingIdx ? { label: l.label || "Portfolio", url: raw.trim() } : l
+                                  )
+                                : [...links, { label: "Portfolio", url: raw.trim() }];
+                            store.updateProfileLinks(nextLinks, true);
+                          }}
+                          onBlur={(e) => {
+                            const normalized = normalizeExternalUrl(e.target.value, "Portfolio");
+                            if (normalized && portfolioLink) {
+                              const idx = links.indexOf(portfolioLink);
+                              if (idx >= 0) {
+                                store.updateProfileLinks(
+                                  links.map((l, i) => (i === idx ? { ...l, url: normalized } : l)),
+                                  true
+                                );
+                              }
+                            }
+                          }}
+                          className="w-full text-xs border rounded-md p-2 focus:ring-1 focus:ring-stamp"
+                          placeholder="https://yourportfolio.dev"
+                        />
+                      </div>
+                    </div>
+
+                    {otherLinks.length > 0 && (
+                      <div className="space-y-2">
+                        {otherLinks.map(({ l, idx }) => (
+                          <div key={`other-link-${idx}`} className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                            <input
+                              type="text"
+                              value={l.label}
+                              onChange={(e) =>
+                                store.updateProfileLinks(
+                                  links.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item)),
+                                  true
+                                )
+                              }
+                              placeholder="Label (e.g. Kaggle)"
+                              className="sm:w-32 text-xs border rounded-md p-2"
+                            />
+                            <input
+                              type="text"
+                              value={l.url}
+                              onChange={(e) =>
+                                store.updateProfileLinks(
+                                  links.map((item, i) => (i === idx ? { ...item, url: e.target.value } : item)),
+                                  true
+                                )
+                              }
+                              placeholder="https://..."
+                              className="flex-1 text-xs border rounded-md p-2"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                store.updateProfileLinks(links.filter((_, i) => i !== idx), true)
+                              }
+                              className="p-2 text-graphite hover:text-alarm self-end sm:self-auto"
+                              title="Remove link"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-graphite mb-1">
                   Professional Summary
                 </label>
@@ -370,7 +589,7 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
                   }`}
               >
                 <div className="flex justify-between items-start">
-                  <div className="grid grid-cols-2 gap-2 flex-1 mr-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 mr-2">
                     <input
                       type="text"
                       value={exp.position}
@@ -559,7 +778,7 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
             {educations.map((edu) => (
               <div key={edu.id} className="border rounded-lg p-3 space-y-2">
                 <div className="flex justify-between items-start">
-                  <div className="grid grid-cols-2 gap-2 flex-1 mr-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 mr-2">
                     <input
                       type="text"
                       value={edu.institution}
@@ -855,7 +1074,7 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
             {projects.map((proj, idx) => (
               <div key={proj.id} className="border rounded-lg p-3 space-y-2">
                 <div className="flex justify-between items-start">
-                  <div className="grid grid-cols-2 gap-2 flex-1 mr-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 mr-2">
                     <input
                       type="text"
                       value={proj.name}
@@ -875,7 +1094,7 @@ export function EditorFormPanel({ store, editorState, resumeId }: Props) {
                       value={proj.url || ""}
                       onChange={(e) => store.updateProject(proj.id, { url: e.target.value })}
                       placeholder="URL"
-                      className="col-span-2 text-xs border rounded p-1.5"
+                      className="sm:col-span-2 text-xs border rounded p-1.5"
                     />
                   </div>
                   <div className="flex items-center gap-0.5 shrink-0">

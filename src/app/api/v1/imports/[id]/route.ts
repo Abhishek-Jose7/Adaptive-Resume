@@ -10,24 +10,45 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: batchId } = await params;
+    const [user, { id: batchId }] = await Promise.all([getAuthenticatedUser(req), params]);
 
-    const [batch] = await db
-      .select()
-      .from(importBatches)
-      .where(and(eq(importBatches.userId, user.userId), eq(importBatches.id, batchId)))
-      .limit(1);
+    const [batchRows, items] = await Promise.all([
+      db
+        .select({
+          id: importBatches.id,
+          userId: importBatches.userId,
+          sourceId: importBatches.sourceId,
+          batchStatus: importBatches.batchStatus,
+          totalItems: importBatches.totalItems,
+          stagedItemsCount: importBatches.stagedItemsCount,
+          createdAt: importBatches.createdAt,
+        })
+        .from(importBatches)
+        .where(and(eq(importBatches.userId, user.userId), eq(importBatches.id, batchId)))
+        .limit(1),
+      db
+        .select({
+          id: stagedItems.id,
+          userId: stagedItems.userId,
+          batchId: stagedItems.batchId,
+          entryType: stagedItems.entryType,
+          rawSnippet: stagedItems.rawSnippet,
+          parsedDataJson: stagedItems.parsedDataJson,
+          confidence: stagedItems.confidence,
+          status: stagedItems.status,
+          resolvedEntryId: stagedItems.resolvedEntryId,
+          createdAt: stagedItems.createdAt,
+        })
+        .from(stagedItems)
+        .where(and(eq(stagedItems.userId, user.userId), eq(stagedItems.batchId, batchId)))
+        .orderBy(stagedItems.createdAt)
+        .limit(250),
+    ]);
 
+    const batch = batchRows[0];
     if (!batch) {
       return apiError("NOT_FOUND", "Import batch not found", 404);
     }
-
-    const items = await db
-      .select()
-      .from(stagedItems)
-      .where(and(eq(stagedItems.userId, user.userId), eq(stagedItems.batchId, batchId)))
-      .orderBy(stagedItems.createdAt);
 
     return apiSuccess({ batch, items });
   } catch (error) {

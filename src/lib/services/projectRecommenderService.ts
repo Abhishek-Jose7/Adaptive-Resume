@@ -4,6 +4,28 @@ import { eq, and, isNull, inArray } from "drizzle-orm";
 import { JDAnalysis, ProjectRecommendation } from "@/types/job";
 import { ProjectMaturityLevel } from "@/types/bank";
 import { shortenProjectDescription } from "@/lib/utils/projectUtils";
+import {
+  ACHIEVEMENT_BULLET_COLUMNS,
+  BANK_ENTRY_COLUMNS,
+  fetchUserBulletFacts,
+} from "@/lib/db/projections";
+
+const PROJECT_METADATA_COLUMNS = {
+  id: projectMetadata.id,
+  userId: projectMetadata.userId,
+  entryId: projectMetadata.entryId,
+  maturityLevel: projectMetadata.maturityLevel,
+  actualContribution: projectMetadata.actualContribution,
+  implementationGaps: projectMetadata.implementationGaps,
+  unfinishedFeatures: projectMetadata.unfinishedFeatures,
+  limitations: projectMetadata.limitations,
+  isProductionReady: projectMetadata.isProductionReady,
+  architectureNotes: projectMetadata.architectureNotes,
+  repositoryUrl: projectMetadata.repositoryUrl,
+  liveUrl: projectMetadata.liveUrl,
+  createdAt: projectMetadata.createdAt,
+  updatedAt: projectMetadata.updatedAt,
+};
 
 export class ProjectRecommenderService {
   /**
@@ -16,7 +38,7 @@ export class ProjectRecommenderService {
   ): Promise<ProjectRecommendation[]> {
     // 1. Fetch user projects from bank_entries
     const projects = await db
-      .select()
+      .select(BANK_ENTRY_COLUMNS)
       .from(bankEntries)
       .where(
         and(
@@ -24,7 +46,8 @@ export class ProjectRecommenderService {
           eq(bankEntries.entryType, "project"),
           isNull(bankEntries.deletedAt)
         )
-      );
+      )
+      .limit(100);
 
     if (projects.length === 0) return [];
 
@@ -33,7 +56,7 @@ export class ProjectRecommenderService {
     // 2. Fetch associated bullets and metadata concurrently, scoped to projects
     const [bullets, facts, metaList] = await Promise.all([
       db
-        .select()
+        .select(ACHIEVEMENT_BULLET_COLUMNS)
         .from(achievementBullets)
         .where(
           and(
@@ -41,15 +64,14 @@ export class ProjectRecommenderService {
             inArray(achievementBullets.entryId, projectIds),
             isNull(achievementBullets.deletedAt)
           )
-        ),
+        )
+        .limit(1000),
+      fetchUserBulletFacts(userId),
       db
-        .select()
-        .from(bulletFacts)
-        .where(eq(bulletFacts.userId, userId)),
-      db
-        .select()
+        .select(PROJECT_METADATA_COLUMNS)
         .from(projectMetadata)
-        .where(and(eq(projectMetadata.userId, userId), inArray(projectMetadata.entryId, projectIds))),
+        .where(and(eq(projectMetadata.userId, userId), inArray(projectMetadata.entryId, projectIds)))
+        .limit(100),
     ]);
 
     const metaMap = new Map(metaList.map((m) => [m.entryId, m]));
@@ -185,9 +207,10 @@ export class ProjectRecommenderService {
     }
   ): Promise<any> {
     const existing = await db
-      .select()
+      .select({ id: projectMetadata.id })
       .from(projectMetadata)
-      .where(and(eq(projectMetadata.userId, userId), eq(projectMetadata.entryId, entryId)));
+      .where(and(eq(projectMetadata.userId, userId), eq(projectMetadata.entryId, entryId)))
+      .limit(1);
 
     const now = new Date();
     if (existing.length > 0) {

@@ -2,6 +2,7 @@ import {
   Document,
   Paragraph,
   TextRun,
+  ExternalHyperlink,
   HeadingLevel,
   Packer,
   AlignmentType,
@@ -12,17 +13,26 @@ import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/project
 import { formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 import { isPipeTechStackLine } from "@/lib/tailoring/projectAngleSelector";
 import { normalizeResumeForExport } from "./docNormalizer";
+import {
+  formatLinkForExport,
+  formatProjectUrlForExport,
+  type ExportLinkMode,
+} from "./linkUtils";
 
 export class DocxGenerator {
-  static async generate(doc: ResumeDoc): Promise<Blob> {
-    return this.generateDocxBlob(doc);
+  static async generate(doc: ResumeDoc, options?: { mode?: ExportLinkMode }): Promise<Blob> {
+    return this.generateDocxBlob(doc, options);
   }
 
   /**
    * Generates a standard Microsoft Word .docx buffer from a ResumeDoc
    * Supports both top-level arrays and canonical doc.sections[], links, certifications, and page sizes.
    */
-  static async generateDocxBlob(doc: ResumeDoc): Promise<Blob> {
+  static async generateDocxBlob(
+    doc: ResumeDoc,
+    options?: { mode?: ExportLinkMode }
+  ): Promise<Blob> {
+    const mode: ExportLinkMode = options?.mode === "print" ? "print" : "send";
     const normalized = normalizeResumeForExport(doc);
     const paragraphs: Paragraph[] = [];
 
@@ -61,44 +71,95 @@ export class DocxGenerator {
     }
 
     // Contact info & profile links
-    const contactParts: string[] = [];
-    if (normalized.email) contactParts.push(normalized.email);
-    if (normalized.phone) contactParts.push(normalized.phone);
-    if (normalized.location) contactParts.push(normalized.location);
+    const contactChildren: Array<TextRun | ExternalHyperlink> = [];
+    const pushContactEntry = (entry: TextRun | ExternalHyperlink) => {
+      if (contactChildren.length > 0) {
+        contactChildren.push(new TextRun({ text: "  |  ", size: 19, font: "Calibri", color: "666666" }));
+      }
+      contactChildren.push(entry);
+    };
 
-    if (contactParts.length > 0) {
+    if (normalized.email) {
+      if (mode === "send") {
+        pushContactEntry(
+          new ExternalHyperlink({
+            link: `mailto:${normalized.email}`,
+            children: [
+              new TextRun({
+                text: normalized.email,
+                size: 19,
+                font: "Calibri",
+                color: "154884",
+                underline: {},
+              }),
+            ],
+          })
+        );
+      } else {
+        pushContactEntry(new TextRun({ text: normalized.email, size: 19, font: "Calibri" }));
+      }
+    }
+    if (normalized.phone) {
+      pushContactEntry(new TextRun({ text: normalized.phone, size: 19, font: "Calibri" }));
+    }
+    if (normalized.location) {
+      pushContactEntry(new TextRun({ text: normalized.location, size: 19, font: "Calibri" }));
+    }
+
+    if (contactChildren.length > 0) {
       paragraphs.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
           spacing: { after: normalized.links.length > 0 ? 40 : 200 },
-          children: [
-            new TextRun({
-              text: contactParts.join("  |  "),
-              size: 19,
-              font: "Calibri",
-            }),
-          ],
+          children: contactChildren,
         })
       );
     }
 
     if (normalized.links.length > 0) {
-      paragraphs.push(
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { after: 200 },
-          children: [
+      const linkChildren: Array<TextRun | ExternalHyperlink> = [];
+      normalized.links.forEach((rawLink) => {
+        const formatted = formatLinkForExport(rawLink, mode);
+        if (!formatted) return;
+        if (linkChildren.length > 0) {
+          linkChildren.push(new TextRun({ text: "  |  ", size: 18, font: "Calibri", color: "666666" }));
+        }
+        if (mode === "send") {
+          linkChildren.push(
+            new ExternalHyperlink({
+              link: formatted.url,
+              children: [
+                new TextRun({
+                  text: formatted.displayText,
+                  size: 18,
+                  font: "Calibri",
+                  color: "154884",
+                  underline: {},
+                }),
+              ],
+            })
+          );
+        } else {
+          linkChildren.push(
             new TextRun({
-              text: normalized.links
-                .map((l) => `${l.label ? `${l.label}: ` : ""}${l.url}`)
-                .join("  |  "),
+              text: formatted.displayText,
               size: 18,
               font: "Calibri",
               color: "2B4C7E",
-            }),
-          ],
-        })
-      );
+            })
+          );
+        }
+      });
+
+      if (linkChildren.length > 0) {
+        paragraphs.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 200 },
+            children: linkChildren,
+          })
+        );
+      }
     }
 
     const addSectionHeader = (title: string) => {
@@ -246,6 +307,37 @@ export class DocxGenerator {
               : "";
           const displayBullets = hasStackBullet ? proj.bullets.slice(1) : proj.bullets || [];
 
+          const formattedProjUrl = proj.url ? formatProjectUrlForExport(proj.url, mode) : null;
+          const projLinkRuns: Array<TextRun | ExternalHyperlink> = [];
+          if (formattedProjUrl) {
+            projLinkRuns.push(new TextRun({ text: "  —  ", size: 18, color: "666666", font: "Calibri" }));
+            if (mode === "send") {
+              projLinkRuns.push(
+                new ExternalHyperlink({
+                  link: formattedProjUrl.url,
+                  children: [
+                    new TextRun({
+                      text: formattedProjUrl.displayText,
+                      size: 18,
+                      color: "154884",
+                      font: "Calibri",
+                      underline: {},
+                    }),
+                  ],
+                })
+              );
+            } else {
+              projLinkRuns.push(
+                new TextRun({
+                  text: formattedProjUrl.displayText,
+                  size: 18,
+                  color: "444444",
+                  font: "Calibri",
+                })
+              );
+            }
+          }
+
           paragraphs.push(
             new Paragraph({
               spacing: { before: 100, after: 40 },
@@ -254,9 +346,7 @@ export class DocxGenerator {
                 ...(proj.role
                   ? [new TextRun({ text: ` (${proj.role})`, bold: true, size: 20, font: "Calibri" })]
                   : []),
-                ...(proj.url
-                  ? [new TextRun({ text: `  —  ${proj.url}`, size: 18, color: "2B4C7E", font: "Calibri" })]
-                  : []),
+                ...projLinkRuns,
               ],
             })
           );

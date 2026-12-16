@@ -3,13 +3,15 @@ import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/project
 import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 import { isPipeTechStackLine } from "@/lib/tailoring/projectAngleSelector";
 import { normalizeResumeForExport } from "./docNormalizer";
+import { formatLinkForExport, type ExportLinkMode } from "./linkUtils";
 
 export class PlainTextSerializer {
   /**
    * Serializes a canonical ResumeDoc into clean, formatted plain text
    * Parity across top-level arrays and canonical doc.sections[], links, certifications, and sectionOrder.
    */
-  static serialize(doc: ResumeDoc): string {
+  static serialize(doc: ResumeDoc, options?: { mode?: ExportLinkMode }): string {
+    const mode: ExportLinkMode = options?.mode === "print" ? "print" : "send";
     const normalized = normalizeResumeForExport(doc);
     const lines: string[] = [];
     const candidateName = normalized.candidateName.toUpperCase();
@@ -33,7 +35,13 @@ export class PlainTextSerializer {
     if (normalized.links.length > 0) {
       lines.push(
         normalized.links
-          .map((l) => (l.label ? `${l.label}: ${l.url}` : l.url))
+          .map((l) => {
+            if (mode === "print") {
+              return formatLinkForExport(l, "print")?.displayText || l.url;
+            }
+            const formatted = formatLinkForExport(l, "send");
+            return formatted ? `${formatted.label}: ${formatted.url}` : `${l.label ? `${l.label}: ` : ""}${l.url}`;
+          })
           .join(" | ")
       );
     }

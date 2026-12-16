@@ -15,8 +15,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: applicationId } = await params;
+    const [user, { id: applicationId }] = await Promise.all([
+      getAuthenticatedUser(req),
+      params,
+    ]);
     const body = await req.json().catch(() => ({}));
     const validated = FollowUpSchema.parse(body);
 

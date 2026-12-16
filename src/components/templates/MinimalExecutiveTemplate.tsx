@@ -5,6 +5,7 @@ import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDateRange, formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
 import { getPageDimensions } from "@/lib/editor/autoFitLadder";
+import { TemplateProfileLink, TemplateProjectUrl } from "./TemplateLinkText";
 
 export function MinimalExecutiveTemplate({
   doc,
@@ -14,6 +15,7 @@ export function MinimalExecutiveTemplate({
   marginInches = 0.6,
   onElementClick,
   readOnly = false,
+  linkDisplayMode = "send",
 }: TemplateProps) {
   const { pageWidthPx } = getPageDimensions(doc);
   const handleClick = (section: string, id?: string) => {
@@ -96,9 +98,13 @@ export function MinimalExecutiveTemplate({
                       {proj.role && <span className="font-bold text-slate-800"> ({proj.role})</span>}
                     </span>
                     {proj.url && (
-                      <span className="font-normal text-slate-500 shrink-0 ml-2" style={{ fontSize: "0.88em" }}>
-                        {proj.url}
-                      </span>
+                      <TemplateProjectUrl
+                        url={proj.url}
+                        mode={linkDisplayMode}
+                        className="font-normal text-slate-700 hover:underline shrink-0 ml-2"
+                        printClassName="font-normal text-slate-600 shrink-0 ml-2"
+                        style={{ fontSize: "0.88em" }}
+                      />
                     )}
                   </div>
                   {proj.description && (
@@ -268,6 +274,19 @@ export function MinimalExecutiveTemplate({
             {doc.profile.email && <div>{doc.profile.email}</div>}
             {doc.profile.phone && <div>{doc.profile.phone}</div>}
             {doc.profile.location && <div>{doc.profile.location}</div>}
+            {doc.profile.links && doc.profile.links.length > 0 && (
+              <div className="flex flex-wrap justify-end gap-x-2 text-slate-700">
+                {doc.profile.links.map((link, idx) => (
+                  <TemplateProfileLink
+                    key={idx}
+                    link={link}
+                    mode={linkDisplayMode}
+                    className="underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+                    printClassName="text-slate-600"
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </header>

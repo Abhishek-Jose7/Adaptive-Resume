@@ -1,0 +1,5840 @@
+{
+  "stack": {
+    "supported": true,
+    "framework": "next",
+    "orm": "drizzle",
+    "database": "postgres",
+    "deploy": [],
+    "aiSdk": [],
+    "dbHostHints": [
+      "Postgres driver dependency"
+    ],
+    "hints": [
+      "Next.js App Router and pages routes are inspected"
+    ]
+  },
+  "findings": [
+    {
+      "ruleId": "retry-no-backoff",
+      "family": "retry-no-backoff",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/lib/security/ssrfProtection.ts",
+        "line": 259,
+        "hash": "c19e6dc795911675955d0d399cd0af158dd7bc7b79cac8ff5ed190ac50ef465d"
+      },
+      "route": "(shared; reachable from 2 routes: /api/v1/jobs, /api/v1/jobs/:param)",
+      "message": "Retry loop has no visible delay, jitter, Retry-After handling, or cap.",
+      "whyItHurts": "Immediate retries can synchronize failures and multiply request load during an outage."
+    },
+    {
+      "ruleId": "overuse-use-client",
+      "family": "overuse-use-client",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/components/settings/SettingsNav.tsx",
+        "line": 1,
+        "hash": "f69ebcbeef9fbbcf961bba7daa0f66b2f6455ac629dfd5b5062f34b27341a3b9"
+      },
+      "route": "(shared; reachable from 4 routes: /settings, /settings/privacy, /settings/providers, …)",
+      "message": "Client boundary uses no browser API, React client hook, or event handler and may be server-rendered.",
+      "whyItHurts": "A client boundary can ship server-capable data work and its dependency tree to every browser."
+    },
+    {
+      "ruleId": "retry-no-backoff",
+      "family": "retry-no-backoff",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/lib/services/tailoringService.ts",
+        "line": 288,
+        "hash": "31b8747d643891c8ecc435059c06aa4edb924339550311e058cba000b7c4fba4"
+      },
+      "route": "(shared; reachable from 6 routes: /api/v1/ai-runs/:param, /api/v1/ai-runs/:param/accept, /api/v1/ai-runs/:param/reject, …)",
+      "message": "Retry loop has no visible delay, jitter, Retry-After handling, or cap.",
+      "whyItHurts": "Immediate retries can synchronize failures and multiply request load during an outage."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/lib/db/migrate.ts",
+        "line": 63,
+        "hash": "f001df8093e8069653e9e4c65c87cabfe87baa6f219884987688b7215ac8b9e7"
+      },
+      "route": "(shared)",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/applications/[id]/follow-up/route.ts",
+        "line": 22,
+        "hash": "f9acac8b17dd7d23f57a2ba842c35bed1855ceb732741ff8e93605f3f1fdd087"
+      },
+      "route": "/api/v1/applications/:param/follow-up",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/applications/[id]/interviews/[interviewId]/route.ts",
+        "line": 15,
+        "hash": "28a8e57d1a9d546d3320392a3c24ccf762ac660238fec28a51a71db6e8bc3f5a"
+      },
+      "route": "/api/v1/applications/:param/interviews/:param",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/bullets/[id]/route.ts",
+        "line": 22,
+        "hash": "43537bdbf98314c5dce69b66b727e4fac951f62827275f30790f82bc75ca7c8f"
+      },
+      "route": "/api/v1/bank/bullets/:param",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/bullets/[id]/rewrite/route.ts",
+        "line": 17,
+        "hash": "d178f7b28088d688820e34208622c7ace7c323e7349dc3f4c12ae5d55280473d"
+      },
+      "route": "/api/v1/bank/bullets/:param/rewrite",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/entries/route.ts",
+        "line": 45,
+        "hash": "165a586c2894569027879b29639e3222222675d44fd0cae6e0214e3f870ba8f2"
+      },
+      "route": "/api/v1/bank/entries",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/entries/[id]/route.ts",
+        "line": 45,
+        "hash": "1596f9f62df71d40e0ba7c46a94918683d1b65dc4b421f233c3fc816eb24a976"
+      },
+      "route": "/api/v1/bank/entries/:param",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/entries/[id]/bullets/route.ts",
+        "line": 13,
+        "hash": "5ffd20a22a66533f002ddd7d915c3e87df838b1314684401a2af575c3554e0a4"
+      },
+      "route": "/api/v1/bank/entries/:param/bullets",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/entries/[id]/bullets/reorder/route.ts",
+        "line": 20,
+        "hash": "b5e839dfe9f55f55351b198f27b32695a046daff186a007f14b08204fde7fe33"
+      },
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/entries/[id]/bullets/reorder/route.ts",
+        "line": 24,
+        "hash": "b5e839dfe9f55f55351b198f27b32695a046daff186a007f14b08204fde7fe33"
+      },
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/bank/entries/bulk/route.ts",
+        "line": 14,
+        "hash": "43472efeff47a469e4f2ab8372c006a6f2c8aea7c8a4996a92ce37cdb333baef"
+      },
+      "route": "/api/v1/bank/entries/bulk",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/career-graph/route.ts",
+        "line": 29,
+        "hash": "a3fb09f6ff88f145b3d56f9f61f992f97a20730ec247a57405c9c75d3fa7d863"
+      },
+      "route": "/api/v1/career-graph",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 40,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 72,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 73,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 74,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 75,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 76,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 77,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 78,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 79,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 80,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 81,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 82,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 83,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 84,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 85,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 86,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 87,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 88,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 89,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 90,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 91,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 92,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 107,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/export/account.json/route.ts",
+        "line": 108,
+        "hash": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610"
+      },
+      "route": "/api/v1/export/account.json",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/imports/route.ts",
+        "line": 23,
+        "hash": "adc6cc7bbf4a75d019fdb3650bb4c16f3bf4c1b190d542cf9ce12db60f000214"
+      },
+      "route": "/api/v1/imports",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/imports/[id]/commit/route.ts",
+        "line": 33,
+        "hash": "3eafc30ec8dbfffef002d5977bc29ffaecd1c38b9ae7310291a8afaeabc85205"
+      },
+      "route": "/api/v1/imports/:param/commit",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/imports/[id]/parse/route.ts",
+        "line": 58,
+        "hash": "e1339e03a30f9b82f99a7766a1ec47908ff6e8f24f6e5545b1bf3cc4c3d4848e"
+      },
+      "route": "/api/v1/imports/:param/parse",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/imports/[id]/reject/route.ts",
+        "line": 17,
+        "hash": "aae49322b86a9f72d4c9a2d9f5c13d98db7251b9ff0e5792bcfa3175c4511f13"
+      },
+      "route": "/api/v1/imports/:param/reject",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/imports/parse-resume/route.ts",
+        "line": 20,
+        "hash": "33638c3353d6507b261e4090330001bfc297aec28572322753e242717943675e"
+      },
+      "route": "/api/v1/imports/parse-resume",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/interview-chat/route.ts",
+        "line": 85,
+        "hash": "ab2af5b698f1eaae5a5a0868d86a58fa2b4c897a14448f8dd9e2886ada46809f"
+      },
+      "route": "/api/v1/interview-chat",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/interview-chat/repo-context/route.ts",
+        "line": 14,
+        "hash": "b90190ef4e084bc7ff33f9ec713482d3bd699f7ccf1ed7d129e5e93a84d53539"
+      },
+      "route": "/api/v1/interview-chat/repo-context",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/jobs/route.ts",
+        "line": 75,
+        "hash": "b3c1ea37a87ab6bf8e06a9166a5d78fce1d1214ef64e3df0e375731e253b3081"
+      },
+      "route": "/api/v1/jobs",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/jobs/[id]/route.ts",
+        "line": 25,
+        "hash": "0326946b780e1b6f43baec505c98256d1b1cdceb852cd1023669499a5e3b4dce"
+      },
+      "route": "/api/v1/jobs/:param",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "over-fetching",
+      "family": "over-fetching",
+      "tier": 2,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/jobs/[id]/route.ts",
+        "line": 30,
+        "hash": "0326946b780e1b6f43baec505c98256d1b1cdceb852cd1023669499a5e3b4dce"
+      },
+      "route": "/api/v1/jobs/:param",
+      "message": "Drizzle query selects every column instead of a narrow projection.",
+      "whyItHurts": "Loading full records or deep relations transfers and hydrates fields the route may not need."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/jobs/[id]/route.ts",
+        "line": 54,
+        "hash": "0326946b780e1b6f43baec505c98256d1b1cdceb852cd1023669499a5e3b4dce"
+      },
+      "route": "/api/v1/jobs/:param",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/jobs/[id]/analyze/route.ts",
+        "line": 90,
+        "hash": "4a2a7be92ca232af3cc74688d860ac2e7b605b2b77410116a6fb8662e5f65819"
+      },
+      "route": "/api/v1/jobs/:param/analyze",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/me/route.ts",
+        "line": 112,
+        "hash": "f2b6150e545baf748c511f738ee067da2cbab0aabf483bb0e6ca4aadb62082a1"
+      },
+      "route": "/api/v1/me",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/ocr/consent/route.ts",
+        "line": 23,
+        "hash": "fefe7c17d5cf42c266a3bd54d5bffd409e862c91071dcef05e837e5c0708afee"
+      },
+      "route": "/api/v1/ocr/consent",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/overview/analyze-role/route.ts",
+        "line": 15,
+        "hash": "11f8bcb5f4df3018a9eb65581d2812ab4443c4aa490cad9c3e26c3315a3e54c1"
+      },
+      "route": "/api/v1/overview/analyze-role",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/resumes/[id]/bullets/tailor/route.ts",
+        "line": 22,
+        "hash": "c9ca9196fc4a894d4c9f6e920a6e2628824ed27d6291d988a9f3db5cdc4a7e30"
+      },
+      "route": "/api/v1/resumes/:param/bullets/tailor",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/resumes/[id]/regenerate/route.ts",
+        "line": 18,
+        "hash": "2468b97d73262a007a4e4789d3f517beaa51b3eb2f089a56a430470b9d79bd6c"
+      },
+      "route": "/api/v1/resumes/:param/regenerate",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/resumes/[id]/sync-to-vault/route.ts",
+        "line": 26,
+        "hash": "4298f24678951c882f6679b500eb7e7220c8778709e01f9dc6fd4911c3bb827c"
+      },
+      "route": "/api/v1/resumes/:param/sync-to-vault",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    },
+    {
+      "ruleId": "sequential-awaits",
+      "family": "sequential-awaits",
+      "tier": 1,
+      "severity": "medium",
+      "confidence": "medium",
+      "evidenceLevel": "static",
+      "evidence": {
+        "file": "src/app/api/v1/settings/route.ts",
+        "line": 38,
+        "hash": "4ed98a522c7eab2bf7c76e6f14e229b425bb83761b05a10da8ab35b6136efc35"
+      },
+      "route": "/api/v1/settings",
+      "message": "Independent awaited statements are sequenced and can add a request waterfall.",
+      "whyItHurts": "Independent awaited work in sequence adds each operation's latency to the request path."
+    }
+  ],
+  "routes": [
+    {
+      "route": "/",
+      "kind": "page",
+      "file": "src/app/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 7,
+      "heavyImports": 0,
+      "priority": 4
+    },
+    {
+      "route": "/api/v1/applications",
+      "kind": "api",
+      "file": "src/app/api/v1/applications/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 26,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/applications/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/applications/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 26,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/applications/:param/follow-up",
+      "kind": "api",
+      "file": "src/app/api/v1/applications/[id]/follow-up/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews",
+      "kind": "api",
+      "file": "src/app/api/v1/applications/[id]/interviews/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 26,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/applications/[id]/interviews/[interviewId]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 26,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/applications/:param/prep",
+      "kind": "api",
+      "file": "src/app/api/v1/applications/[id]/prep/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/bank/bullets/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param/rewrite",
+      "kind": "api",
+      "file": "src/app/api/v1/bank/bullets/[id]/rewrite/route.ts",
+      "dbCalls": 3,
+      "reachableDbCalls": 38,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/bank/entries",
+      "kind": "api",
+      "file": "src/app/api/v1/bank/entries/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/bank/entries/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/bank/entries/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets",
+      "kind": "api",
+      "file": "src/app/api/v1/bank/entries/[id]/bullets/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "kind": "api",
+      "file": "src/app/api/v1/bank/entries/[id]/bullets/reorder/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 0,
+      "sequentialAwaits": 2,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/bank/entries/bulk",
+      "kind": "api",
+      "file": "src/app/api/v1/bank/entries/bulk/route.ts",
+      "dbCalls": 1,
+      "reachableDbCalls": 37,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/cover-letters",
+      "kind": "api",
+      "file": "src/app/api/v1/cover-letters/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 25,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/cover-letters/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/cover-letters/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 25,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/route.ts",
+      "dbCalls": 5,
+      "reachableDbCalls": 17,
+      "outboundFetches": 1,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/[id]/route.ts",
+      "dbCalls": 4,
+      "reachableDbCalls": 16,
+      "outboundFetches": 1,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs/:param/analyze",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/[id]/analyze/route.ts",
+      "dbCalls": 5,
+      "reachableDbCalls": 17,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs/:param/intelligence",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/[id]/intelligence/route.ts",
+      "dbCalls": 2,
+      "reachableDbCalls": 16,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs/:param/match-score",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/[id]/match-score/route.ts",
+      "dbCalls": 5,
+      "reachableDbCalls": 19,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs/:param/project-recommendations",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/[id]/project-recommendations/route.ts",
+      "dbCalls": 1,
+      "reachableDbCalls": 21,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs/:param/skills-roadmap",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/[id]/skills-roadmap/route.ts",
+      "dbCalls": 1,
+      "reachableDbCalls": 15,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/jobs/:param/tailor",
+      "kind": "api",
+      "file": "src/app/api/v1/jobs/[id]/tailor/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 35,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 49,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 49,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/bullets/tailor",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/bullets/tailor/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 80,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/docx",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/export/docx/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 49,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/txt",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/export/txt/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 49,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/provenance",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/provenance/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 80,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/quality-gate",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/quality-gate/route.ts",
+      "dbCalls": 1,
+      "reachableDbCalls": 50,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/regenerate",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/regenerate/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 54,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/sync-to-vault",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/sync-to-vault/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 80,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/resumes/:param/versions",
+      "kind": "api",
+      "file": "src/app/api/v1/resumes/[id]/versions/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 20,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/settings",
+      "kind": "api",
+      "file": "src/app/api/v1/settings/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 15,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/applications",
+      "kind": "page",
+      "file": "src/app/(dashboard)/applications/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 21,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 8,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/bank",
+      "kind": "page",
+      "file": "src/app/(dashboard)/bank/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 11,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/bank/intake",
+      "kind": "page",
+      "file": "src/app/(dashboard)/bank/intake/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 27,
+      "outboundFetches": 5,
+      "sequentialAwaits": 0,
+      "clientComponents": 8,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/chat",
+      "kind": "page",
+      "file": "src/app/(dashboard)/chat/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 4,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/cover-letters",
+      "kind": "page",
+      "file": "src/app/(dashboard)/cover-letters/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 20,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 4,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/cover-letters/:param",
+      "kind": "page",
+      "file": "src/app/(dashboard)/cover-letters/[id]/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/jobs",
+      "kind": "page",
+      "file": "src/app/(dashboard)/jobs/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 2,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/jobs/:param",
+      "kind": "page",
+      "file": "src/app/(dashboard)/jobs/[id]/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 31,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 9,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/profile",
+      "kind": "page",
+      "file": "src/app/(dashboard)/profile/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 15,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 4,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/resumes",
+      "kind": "page",
+      "file": "src/app/(dashboard)/resumes/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/resumes/:param/edit",
+      "kind": "page",
+      "file": "src/app/(dashboard)/resumes/[id]/edit/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 5,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 20,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/resumes/:param/print",
+      "kind": "page",
+      "file": "src/app/resumes/[id]/print/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 9,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/settings",
+      "kind": "page",
+      "file": "src/app/(dashboard)/settings/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 5,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/settings/privacy",
+      "kind": "page",
+      "file": "src/app/(dashboard)/settings/privacy/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 6,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/settings/providers",
+      "kind": "page",
+      "file": "src/app/(dashboard)/settings/providers/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 3,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 6,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/settings/usage",
+      "kind": "page",
+      "file": "src/app/(dashboard)/settings/usage/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 20,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 6,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/sign-in/:param",
+      "kind": "page",
+      "file": "src/app/sign-in/[[...sign-in]]/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/sign-up/:param",
+      "kind": "page",
+      "file": "src/app/sign-up/[[...sign-up]]/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 3
+    },
+    {
+      "route": "/api/v1/account",
+      "kind": "api",
+      "file": "src/app/api/v1/account/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 32,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/ai-runs/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/ai-runs/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 35,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/accept",
+      "kind": "api",
+      "file": "src/app/api/v1/ai-runs/[id]/accept/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 35,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/reject",
+      "kind": "api",
+      "file": "src/app/api/v1/ai-runs/[id]/reject/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 35,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/career-graph",
+      "kind": "api",
+      "file": "src/app/api/v1/career-graph/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 27,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/career-graph/edge/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/career-graph/edge/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 27,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/export/account.json",
+      "kind": "api",
+      "file": "src/app/api/v1/export/account.json/route.ts",
+      "dbCalls": 26,
+      "reachableDbCalls": 37,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/imports",
+      "kind": "api",
+      "file": "src/app/api/v1/imports/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 29,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/imports/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/imports/[id]/route.ts",
+      "dbCalls": 2,
+      "reachableDbCalls": 13,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/imports/:param/commit",
+      "kind": "api",
+      "file": "src/app/api/v1/imports/[id]/commit/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 29,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/imports/:param/parse",
+      "kind": "api",
+      "file": "src/app/api/v1/imports/[id]/parse/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/imports/:param/reject",
+      "kind": "api",
+      "file": "src/app/api/v1/imports/[id]/reject/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 29,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/imports/github",
+      "kind": "api",
+      "file": "src/app/api/v1/imports/github/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 29,
+      "outboundFetches": 4,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/imports/parse-resume",
+      "kind": "api",
+      "file": "src/app/api/v1/imports/parse-resume/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 33,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/interview-chat",
+      "kind": "api",
+      "file": "src/app/api/v1/interview-chat/route.ts",
+      "dbCalls": 2,
+      "reachableDbCalls": 36,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/interview-chat/repo-context",
+      "kind": "api",
+      "file": "src/app/api/v1/interview-chat/repo-context/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 29,
+      "outboundFetches": 4,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/me",
+      "kind": "api",
+      "file": "src/app/api/v1/me/route.ts",
+      "dbCalls": 3,
+      "reachableDbCalls": 14,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/ocr",
+      "kind": "api",
+      "file": "src/app/api/v1/ocr/route.ts",
+      "dbCalls": 2,
+      "reachableDbCalls": 39,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/ocr/consent",
+      "kind": "api",
+      "file": "src/app/api/v1/ocr/consent/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 15,
+      "outboundFetches": 0,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/overview/analyze-role",
+      "kind": "api",
+      "file": "src/app/api/v1/overview/analyze-role/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 34,
+      "outboundFetches": 3,
+      "sequentialAwaits": 1,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/provider-credentials",
+      "kind": "api",
+      "file": "src/app/api/v1/provider-credentials/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 28,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/provider-credentials/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 28,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param/test",
+      "kind": "api",
+      "file": "src/app/api/v1/provider-credentials/[id]/test/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 28,
+      "outboundFetches": 3,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/public/s/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/public/s/[token]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 21,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/public/u/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/public/u/[username]/route.ts",
+      "dbCalls": 6,
+      "reachableDbCalls": 21,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/quantification",
+      "kind": "api",
+      "file": "src/app/api/v1/quantification/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 15,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/branch",
+      "kind": "api",
+      "file": "src/app/api/v1/resume-versions/[id]/branch/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 20,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/finalize",
+      "kind": "api",
+      "file": "src/app/api/v1/resume-versions/[id]/finalize/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 20,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/restore",
+      "kind": "api",
+      "file": "src/app/api/v1/resume-versions/[id]/restore/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 20,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/resume-versions/diff",
+      "kind": "api",
+      "file": "src/app/api/v1/resume-versions/diff/route.ts",
+      "dbCalls": 2,
+      "reachableDbCalls": 13,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/shares",
+      "kind": "api",
+      "file": "src/app/api/v1/shares/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 21,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/shares/:param",
+      "kind": "api",
+      "file": "src/app/api/v1/shares/[id]/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 21,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/api/v1/usage/limits",
+      "kind": "api",
+      "file": "src/app/api/v1/usage/limits/route.ts",
+      "dbCalls": 0,
+      "reachableDbCalls": 25,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 0,
+      "heavyImports": 0,
+      "priority": 2
+    },
+    {
+      "route": "/privacy",
+      "kind": "page",
+      "file": "src/app/privacy/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 0,
+      "outboundFetches": 0,
+      "sequentialAwaits": 0,
+      "clientComponents": 1,
+      "heavyImports": 0,
+      "priority": 1
+    },
+    {
+      "route": "/s/:param",
+      "kind": "page",
+      "file": "src/app/s/[token]/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 9,
+      "heavyImports": 0,
+      "priority": 1
+    },
+    {
+      "route": "/u/:param",
+      "kind": "page",
+      "file": "src/app/u/[username]/page.tsx",
+      "dbCalls": 0,
+      "reachableDbCalls": 0,
+      "outboundFetches": 1,
+      "sequentialAwaits": 0,
+      "clientComponents": 1,
+      "heavyImports": 0,
+      "priority": 1
+    }
+  ],
+  "fileHashes": {
+    "drizzle.config.ts": "a54450fcf11d89c73d482a7e5cafd833a19ea8e4895f9ab7032f9993d4924d21",
+    "neon.ts": "dcc567e40e681d8184962c85a48002949c3e3ab07674c5643e84b75ae2d6d009",
+    "next.config.ts": "27397c6184336c0b36e3988a55e02dc1786b7439aabc29fc73ad792c44fc3e78",
+    "postcss.config.mjs": "efa65c65e17d51d58570edce9d702b0604fdf6a9b8db65afaed8f075af8867c7",
+    "scratch/compare_dash.js": "13a8196cc1bec13fd0ac56e505cad70542fd5ebe8b01c7197bbcdfc67156ec4f",
+    "scratch/compare_figma.js": "ddbc8bbbbe8a1967ae8b4c3d89e935f37be288c9647d772a3eeda74e89045de8",
+    "scratch/compare_landing_text.js": "5fd7cb4533dda8d055fa37c752bb79acb64619c3f6c4f55d672d10f7466966ec",
+    "scratch/compare_selectors.js": "2b95cec38c5195b69338fcf088b2e7da6e9826c277ecf6df677e8f779ee606a1",
+    "scratch/update_globals.js": "159037946851bf64ac54318553654456fa9d4012959e0fb783df73d85e324273",
+    "scratch/update_templates.js": "e299473d593cb7a956840c51e76cc362e7504ec4d5111840e303cfcc2962a4ad",
+    "src/app/(dashboard)/applications/loading.tsx": "b344bd1c25a3fafea04683e389b08798af04e01707eacaddeba075b1908c48b7",
+    "src/app/(dashboard)/applications/page.tsx": "fa158a1ea9125d558ff9060109a4dbdf1f951ce78a0638029ea578aa2569ed92",
+    "src/app/(dashboard)/bank/intake/page.tsx": "c02f94cb449e317c6473c176ed58defbfed30396e21ca5abb30cf7b2e4f0041b",
+    "src/app/(dashboard)/bank/loading.tsx": "e9f11692bbf2f5fe011e2fff63a21ffde18e294c749aa599c36c47ced55ceac8",
+    "src/app/(dashboard)/bank/page.tsx": "31d66b6180636835bbf1336fe62dc2bbc62be4bb1e437380509bd887053586a3",
+    "src/app/(dashboard)/chat/loading.tsx": "f66ea3504adb6aea99faee463bc5556626ba9cbf2a492922dc7070c5643c8a8c",
+    "src/app/(dashboard)/chat/page.tsx": "4ce04dbd8b8ec123fd92935a3da460aab2e940d62350b9e0d0b7d439f2ec23b5",
+    "src/app/(dashboard)/cover-letters/[id]/loading.tsx": "dff9c571b769dac16cd6bdb9f12d9aed7990ce81d0a810a33824c4504ad2866c",
+    "src/app/(dashboard)/cover-letters/[id]/page.tsx": "a3ddc9d21d0b61d893420403e1a384583acd1afd816fb5a7e56655c7b97852f5",
+    "src/app/(dashboard)/cover-letters/loading.tsx": "2a31b6680848c428fedcc219bc19d27d21173c08d2cf2bb2716cc71dcac84181",
+    "src/app/(dashboard)/cover-letters/page.tsx": "13857a2a55de63e773b77a4d2992b6206c3f3a039543fc90f1352d3a457e3bf0",
+    "src/app/(dashboard)/jobs/[id]/loading.tsx": "6d79a0d0fc8dd0a05772b51734593c4a037bd9c0e5ab3345988fef8c214c0d21",
+    "src/app/(dashboard)/jobs/[id]/page.tsx": "cbceeaa9ac514b8ee862988d6e4c4d937e51eb6dcc3ae8e9842d06808984f99a",
+    "src/app/(dashboard)/jobs/loading.tsx": "908de48bb75498948d61ab4039b5d924d73d8023ba48d4adab23af3687e22943",
+    "src/app/(dashboard)/jobs/page.tsx": "a94599b3d64fb28ffaa120b3e7344b48e2a41c29e861e99a72edd059dcba9458",
+    "src/app/(dashboard)/layout.tsx": "c2b2630b43d3b7e562eb51af7264b52b839464a1c332c659221e8e952c55d95a",
+    "src/app/(dashboard)/loading.tsx": "4a3e15c28f48ea5056dae044f5d366cf1884f896b7418a504eeccc570f76d3f7",
+    "src/app/(dashboard)/profile/loading.tsx": "a67323b4f3c134f7676f39990b16a258a84fd72d05991ca5761fbd5884606cb8",
+    "src/app/(dashboard)/profile/page.tsx": "bd8d7963b1e8c2ebd76b6fa585f477fd885c64adeec7d6146205db7e0eb873f9",
+    "src/app/(dashboard)/resumes/[id]/edit/loading.tsx": "fe268ffd3c9047ae338c6231f80d1adb60a58364d01d153e1ac78ec4f2045deb",
+    "src/app/(dashboard)/resumes/[id]/edit/page.tsx": "c0e33428ceb75c0a79b2ad1d796e67f98f5f27309dc40afcb6b5b803dda7dcb4",
+    "src/app/(dashboard)/resumes/loading.tsx": "96e9ec8e61d32c2b6cda4a176da07e60c4a5fcb2c7544269de44b1a51f619160",
+    "src/app/(dashboard)/resumes/page.tsx": "9211eff67ad225943df6c7fd4caa2494532bfe00d2a4e0d0892fd792989ef699",
+    "src/app/(dashboard)/settings/loading.tsx": "3bdafe9864bf7801c8994af2b5392048427c107f3838c6ce38f399428166cb22",
+    "src/app/(dashboard)/settings/page.tsx": "f0f710e54c6beab1aca0be54e4a924ad4c919017a483439319222de99d505748",
+    "src/app/(dashboard)/settings/privacy/page.tsx": "833e30907ab553741390c8d9860a3143017cb57e69ab19f5faebf745e74f82b4",
+    "src/app/(dashboard)/settings/providers/page.tsx": "631fb4a53a86ee8f3e34ca05563fa2e16c18ce46338a11a9a681ed849a008a68",
+    "src/app/(dashboard)/settings/usage/page.tsx": "cb8a1cacfb1fc901e5c1a539e9b7ace27f971d9140fcb9afad830480613958c2",
+    "src/app/api/v1/account/route.ts": "e0a0371a461ef8e38341c3feb0c0c4d643ab6e7d4eeb0df96e39251e398a97bf",
+    "src/app/api/v1/ai-runs/[id]/accept/route.ts": "b52db9b4ba3c814e2dfd325100affe35559ad7e45c7b794ca76f28755131b96a",
+    "src/app/api/v1/ai-runs/[id]/reject/route.ts": "52583b99f58e867c101dc93c0d9ac1c87f395f89925f8a055ea3ed90a5349731",
+    "src/app/api/v1/ai-runs/[id]/route.ts": "7b24e5a5aa1eb9b94a7d9089eeda3491a79e4a66a69a28e0b860f16924abfffc",
+    "src/app/api/v1/applications/[id]/follow-up/route.ts": "f9acac8b17dd7d23f57a2ba842c35bed1855ceb732741ff8e93605f3f1fdd087",
+    "src/app/api/v1/applications/[id]/interviews/[interviewId]/route.ts": "28a8e57d1a9d546d3320392a3c24ccf762ac660238fec28a51a71db6e8bc3f5a",
+    "src/app/api/v1/applications/[id]/interviews/route.ts": "5b661ad0dc5ce3f6caa65cb3c05f8687d8a2f4e4c327b983846fddef37fe4359",
+    "src/app/api/v1/applications/[id]/prep/route.ts": "9285a189ce70a85d2138ad0b47f8b89d3df66d7b235a056483d2e6d2ed3045a4",
+    "src/app/api/v1/applications/[id]/route.ts": "27e54f3bb4317bae7768d4409ce5e92ec10ecb28f68f0c9b3ffd154bdfc08e3a",
+    "src/app/api/v1/applications/route.ts": "2b123644ad349ef684a6c575a14388c9fa51460c02c0ce337d7d94ff7f5ebabf",
+    "src/app/api/v1/bank/bullets/[id]/rewrite/route.ts": "d178f7b28088d688820e34208622c7ace7c323e7349dc3f4c12ae5d55280473d",
+    "src/app/api/v1/bank/bullets/[id]/route.ts": "43537bdbf98314c5dce69b66b727e4fac951f62827275f30790f82bc75ca7c8f",
+    "src/app/api/v1/bank/entries/[id]/bullets/reorder/route.ts": "b5e839dfe9f55f55351b198f27b32695a046daff186a007f14b08204fde7fe33",
+    "src/app/api/v1/bank/entries/[id]/bullets/route.ts": "5ffd20a22a66533f002ddd7d915c3e87df838b1314684401a2af575c3554e0a4",
+    "src/app/api/v1/bank/entries/[id]/route.ts": "1596f9f62df71d40e0ba7c46a94918683d1b65dc4b421f233c3fc816eb24a976",
+    "src/app/api/v1/bank/entries/bulk/route.ts": "43472efeff47a469e4f2ab8372c006a6f2c8aea7c8a4996a92ce37cdb333baef",
+    "src/app/api/v1/bank/entries/route.ts": "165a586c2894569027879b29639e3222222675d44fd0cae6e0214e3f870ba8f2",
+    "src/app/api/v1/career-graph/edge/[id]/route.ts": "2ea892df71c34b57940574cb7d9fd71c29755bab82af11f7358e0a573c249290",
+    "src/app/api/v1/career-graph/route.ts": "a3fb09f6ff88f145b3d56f9f61f992f97a20730ec247a57405c9c75d3fa7d863",
+    "src/app/api/v1/cover-letters/[id]/route.ts": "7a809047d9d9c0582d3f00773799cb59b863f84991fbc9dce917c4968c6aa3ee",
+    "src/app/api/v1/cover-letters/route.ts": "2672128b62a2e75a19194fda61c0ad2008bb112ca05c944b304f1245a4388097",
+    "src/app/api/v1/export/account.json/route.ts": "599c60f92dd11c72015ea751940776262a97f25a7c8890a541538d2b45d48610",
+    "src/app/api/v1/imports/[id]/commit/route.ts": "3eafc30ec8dbfffef002d5977bc29ffaecd1c38b9ae7310291a8afaeabc85205",
+    "src/app/api/v1/imports/[id]/parse/route.ts": "e1339e03a30f9b82f99a7766a1ec47908ff6e8f24f6e5545b1bf3cc4c3d4848e",
+    "src/app/api/v1/imports/[id]/reject/route.ts": "aae49322b86a9f72d4c9a2d9f5c13d98db7251b9ff0e5792bcfa3175c4511f13",
+    "src/app/api/v1/imports/[id]/route.ts": "c8158482bdc42d2d6716226d590bbb1a72f8d6a05b716b3781376b7b2a7a6586",
+    "src/app/api/v1/imports/github/route.ts": "bfdd8fc44f2fe5a280185219e37b3f10563f84d516b5f5419dc45659f307560d",
+    "src/app/api/v1/imports/parse-resume/route.ts": "33638c3353d6507b261e4090330001bfc297aec28572322753e242717943675e",
+    "src/app/api/v1/imports/route.ts": "adc6cc7bbf4a75d019fdb3650bb4c16f3bf4c1b190d542cf9ce12db60f000214",
+    "src/app/api/v1/interview-chat/repo-context/route.ts": "b90190ef4e084bc7ff33f9ec713482d3bd699f7ccf1ed7d129e5e93a84d53539",
+    "src/app/api/v1/interview-chat/route.ts": "ab2af5b698f1eaae5a5a0868d86a58fa2b4c897a14448f8dd9e2886ada46809f",
+    "src/app/api/v1/jobs/[id]/analyze/route.ts": "4a2a7be92ca232af3cc74688d860ac2e7b605b2b77410116a6fb8662e5f65819",
+    "src/app/api/v1/jobs/[id]/intelligence/route.ts": "82270f0758c6afa69833c34279500c40fd28aa292a12659c6659f741da19a988",
+    "src/app/api/v1/jobs/[id]/match-score/route.ts": "efc9f3374b6f655b5d2b437b224d4a062ba3b42d95b054fc4a148e48a4804a76",
+    "src/app/api/v1/jobs/[id]/project-recommendations/route.ts": "a141e1179478da782266b56a1ee7809d7bf9b31e3a80e07968712048007622af",
+    "src/app/api/v1/jobs/[id]/route.ts": "0326946b780e1b6f43baec505c98256d1b1cdceb852cd1023669499a5e3b4dce",
+    "src/app/api/v1/jobs/[id]/skills-roadmap/route.ts": "b8ad582b268f108902e13fe65ff13c1860bb5d8ff38bb66833e8b4e9ae426bd0",
+    "src/app/api/v1/jobs/[id]/tailor/route.ts": "71d1bf367afffc5d175561d0fc504fab3b8a343e5a3b5071c01e54d29516c48e",
+    "src/app/api/v1/jobs/route.ts": "b3c1ea37a87ab6bf8e06a9166a5d78fce1d1214ef64e3df0e375731e253b3081",
+    "src/app/api/v1/me/route.ts": "f2b6150e545baf748c511f738ee067da2cbab0aabf483bb0e6ca4aadb62082a1",
+    "src/app/api/v1/ocr/consent/route.ts": "fefe7c17d5cf42c266a3bd54d5bffd409e862c91071dcef05e837e5c0708afee",
+    "src/app/api/v1/ocr/route.ts": "7535f7d2fcb160f57f8b8cb29d9dce2716437a351065348e5e72b30d6886634d",
+    "src/app/api/v1/overview/analyze-role/route.ts": "11f8bcb5f4df3018a9eb65581d2812ab4443c4aa490cad9c3e26c3315a3e54c1",
+    "src/app/api/v1/provider-credentials/[id]/route.ts": "943e9dd2587d3f423a7d1fdb09cdc26bf42aa897202c9195b10bf17ad47840a6",
+    "src/app/api/v1/provider-credentials/[id]/test/route.ts": "b33af22662f0b6565fe6c49375083a533cc34bf11140958e90c3b9f720b7e602",
+    "src/app/api/v1/provider-credentials/route.ts": "58cde75ac9194f64fc6c9ca14906b960dbb07b57e06dd5bd0f7fc2d2af073a2d",
+    "src/app/api/v1/public/s/[token]/route.ts": "222b45df75bd828a6ba56e2002ec1b4d270f4cd08f3a145836173e22bdd6c302",
+    "src/app/api/v1/public/u/[username]/route.ts": "70003f7ef9faed1b27856038055cc7cdea2cfcb7c280411da8453d0ea7295bf2",
+    "src/app/api/v1/quantification/route.ts": "1cf25e584d5b66118c51eb6703e5d932cc121804ce5029e2b95acce3b7dcafcf",
+    "src/app/api/v1/resume-versions/[id]/branch/route.ts": "5fe850284b65814eab73bdeeb277963f5beebe0772d12f431138995f2e2dcb3c",
+    "src/app/api/v1/resume-versions/[id]/finalize/route.ts": "fbfb86031c148a938215ad15fc5423fafad38d48e54878fc41ed03d62998dea2",
+    "src/app/api/v1/resume-versions/[id]/restore/route.ts": "b6fde17aef2745e2e3af637b2afa616fa5a1f8df71c4187e36908abda808e8bb",
+    "src/app/api/v1/resume-versions/diff/route.ts": "6035624b487b9a8d5176e0774b22512c61d9bf0b5c22aaccffb990a6a9d685e8",
+    "src/app/api/v1/resumes/[id]/bullets/tailor/route.ts": "c9ca9196fc4a894d4c9f6e920a6e2628824ed27d6291d988a9f3db5cdc4a7e30",
+    "src/app/api/v1/resumes/[id]/export/docx/route.ts": "d68cad2e392e200db692a1a416dbdc58ec4b410089e374094de06b1eb642900f",
+    "src/app/api/v1/resumes/[id]/export/txt/route.ts": "64932c3949e7cad77d62686a120afda1f39886410d9fb815bf8064e0c6a6b8cd",
+    "src/app/api/v1/resumes/[id]/provenance/route.ts": "2c545ff8043362bb1340c0f4084deca9bb6001a2f95ff34293affda754588cb3",
+    "src/app/api/v1/resumes/[id]/quality-gate/route.ts": "06633dba945aeff28a7dd0f9d9a56a08d61896d7642b38af42b6de59f4e2d748",
+    "src/app/api/v1/resumes/[id]/regenerate/route.ts": "2468b97d73262a007a4e4789d3f517beaa51b3eb2f089a56a430470b9d79bd6c",
+    "src/app/api/v1/resumes/[id]/route.ts": "7319a4218743661bd3c8d8cc852f55891047d1da7d579af50ad170b7466053c8",
+    "src/app/api/v1/resumes/[id]/sync-to-vault/route.ts": "4298f24678951c882f6679b500eb7e7220c8778709e01f9dc6fd4911c3bb827c",
+    "src/app/api/v1/resumes/[id]/versions/route.ts": "7c9b156ee358cec0b8bb4bfca84cb72455a564adaa673833ab4eb0b614225dee",
+    "src/app/api/v1/resumes/route.ts": "88990e5cba3d56a0ba8c88cd1e9318b5129220df804e22f7c81d535636696c18",
+    "src/app/api/v1/settings/route.ts": "4ed98a522c7eab2bf7c76e6f14e229b425bb83761b05a10da8ab35b6136efc35",
+    "src/app/api/v1/shares/[id]/route.ts": "1ab81befa1bcd2c125c989ce18039f1a97274d048fc6786e025e2edc7bcb3c87",
+    "src/app/api/v1/shares/route.ts": "878dcff915a15f495608ec492684ead542a52c480574c5544eb2c1635d740493",
+    "src/app/api/v1/usage/limits/route.ts": "39e68b6ed32c79160549a12044cb56108fb531c25bdcee0de0666ec16716580e",
+    "src/app/layout.tsx": "13c1af5a00f21e81e276c305dcdc1c6cefafbb729fef07674a0fc5010fe3d008",
+    "src/app/loading.tsx": "f44959749763d741edf47d98947b0720f9b2b89b62cf700de335594c6d2d1868",
+    "src/app/page.tsx": "3ab81d0176e4114f2c014d7f5adef901faad4dbc27abc71ad8aa843ab73e375e",
+    "src/app/privacy/page.tsx": "7865f6aeb38930938af6844829b6b2e64e12eab306e36e2ff819bf2c8de0d63a",
+    "src/app/resumes/[id]/print/page.tsx": "253966069349e1e0d856fb50d4d19b220ba3d4e30d6cb3ea3c2b20b9db69b6f1",
+    "src/app/s/[token]/page.tsx": "3ee244f250ca0cafc4b25f1baa0eece0d8eeec782f43dfb7a87efd5f4a22b6ea",
+    "src/app/s/layout.tsx": "4ddf815a0d640d22ee8bf40c8b6cd1b2550783cb26a0f8b4fc9aab0871be3b33",
+    "src/app/sign-in/[[...sign-in]]/page.tsx": "ec620f857ba287115bfe0dbf7d3947d148306366567d4700aa4041159ee9de02",
+    "src/app/sign-up/[[...sign-up]]/page.tsx": "4aed4bcb065d264bbf984882ded7ffa14e085562636890cd9d735c9d2739b4a9",
+    "src/app/u/[username]/page.tsx": "4f8efcc8143967e72c18168d6e563e8067ec81ecb89d28c5990fd8e3012cfad2",
+    "src/app/u/layout.tsx": "0c39e7f6306622e43a454dc2895a68c49d2d603936d76b28dc71dd408ff4be2b",
+    "src/components/applications/ApplicationKanbanBoard.tsx": "177fec95c668d9be07605431c3406488975d5f2c545b75c84ed183a388ca2b9c",
+    "src/components/applications/InterviewModal.tsx": "6f3e89b3d67fce90b7fe3127f93d23edd9c31469851e6051d4f9defc41a21162",
+    "src/components/bank/BankEntryCard.tsx": "1709b9ceef852cbe2838b22ee42ef0c59e7174b5da44e282aafdabe079a146e8",
+    "src/components/bank/BankEntryModal.tsx": "7fbe5ca1ccb7ac1cbf2b78f1fbb1df13db0504e79b3361a6297d57e6b0762783",
+    "src/components/bank/BulletEditor.tsx": "f128a9e383a143149e9b6290d5946703ffef578e6357a1dcd6ee74c1fd009ca4",
+    "src/components/bank/CompletenessWarning.tsx": "14e5ca94ea6be6c71888274a4f469794c749979cb74f8c1a104fa9b3a1a0a217",
+    "src/components/bank/DuplicateDetectorModal.tsx": "55748e95ee39de64a5317b779203d51de16f7225ca2e3a153c8425b323233706",
+    "src/components/bank/FactBadge.tsx": "834f5f078645b94a62f50b09bb3baa44635cbed9f63f9c1fd0d0cee4e31f5077",
+    "src/components/career/CareerGraphView.tsx": "417158208f86dbddf62e0b743949fd52f22d4c4c9bc0a32e1342499e72e44ebf",
+    "src/components/chat/SkillsInterviewChat.tsx": "a2d9ab4f7658ab75f82bdba058aaac01790c38be3b03802bfefd854d543a3ca5",
+    "src/components/dashboard/FigmaDashboardView.tsx": "0b0c9d18e3bd7f016d314b0d9b6a01284a618e38f33b2c813d7fc81a991b5ff3",
+    "src/components/editor/BulletAssistantControls.tsx": "788609c5eb99187fa5bfc458c0502dd32c45d56cd4123b1969a9133772af5238",
+    "src/components/editor/EditorFormPanel.tsx": "a7f342f567959a8fccf851dbf0c2e88f65dde197a5a91efcfe2035925ea8190a",
+    "src/components/editor/EditorPreviewPanel.tsx": "e68794156e1534217ec981c3770dac8faf448569f9f1bd8e130d565f3835c5d3",
+    "src/components/editor/RegenerateDraftModal.tsx": "3a72cd9bba931c68085a86ae23c06ae6b54ff0391ee69e6b90dfdf1835cb127e",
+    "src/components/editor/VersionDiffModal.tsx": "757ae8004736c0904ce07d57a3d153465008196fc16e6ce80e3093ce33efba95",
+    "src/components/export/QualityGateModal.tsx": "b05a8362d00150ef45bf79ae209ca27bcc909c13446a517c5718c0e04097cfae",
+    "src/components/intake/FileUploadDropzone.tsx": "1a4c49e941912f8ae54130a3a313615e0328323fc9218fd96b27e3365390c040",
+    "src/components/intake/GitHubImportModal.tsx": "4a455af2a3e52202b368d2fc068fbac59db8bf4f700dbeaa879b1b80a9ab53dd",
+    "src/components/intake/PasteTextInput.tsx": "29fe428851ff76f74541652aa3ed48e48f75ffe28be06b5e1f287760a40661ee",
+    "src/components/intake/StagingReviewTable.tsx": "57213304efc974d98f27b67912b71d0e4389815be6cab922a694f3395ba104e6",
+    "src/components/jobs/KeywordManager.tsx": "a979d6b42c0cb030fad4313394f9e147f349acc8e993ea885f30f8119fc65988",
+    "src/components/jobs/MatchScorePanel.tsx": "f220874d38ad01850fee428309bb03a66b6d59ade7de2de2eda7d7319cdf2a80",
+    "src/components/jobs/ProjectRecommendationPanel.tsx": "5fefbac0274aaa2d897d282795646fddd8dc7c76da4cb1fef378bbe2958f5727",
+    "src/components/jobs/TailoringReviewPanel.tsx": "d6fb5741a018f67753d57246a424315f718ef4645a5f279aaf8c6d1e469d59e6",
+    "src/components/landing/FigmaLanding.tsx": "666fb7dfc8427542d1af99b3efd9fb6492fc70f6742416c1eef9c49051a3a29f",
+    "src/components/layout/DashboardNavigationEnhancer.tsx": "dc2b60553619ffd4717ec972fdee8d7af0f895bc833c1e427ade99fb00b9728c",
+    "src/components/layout/MadeByCredit.tsx": "c4532424e835c14fa7e9d5a083b5020d052e14560b110e1a174aa6dcd5fe5369",
+    "src/components/quantification/QuantificationAssistantModal.tsx": "3ef3bfc144f154a2f8c70e9bac1fdd6f88eaa3b5ccdc78bb45895872eb466d20",
+    "src/components/roadmap/SkillsRoadmapView.tsx": "d832b5c7fdc8d1b203560c79c5a513afeacb767dd817f295859e3cece197a6d2",
+    "src/components/settings/SettingsNav.tsx": "f69ebcbeef9fbbcf961bba7daa0f66b2f6455ac629dfd5b5062f34b27341a3b9",
+    "src/components/share/ShareModal.tsx": "e1fcd0690792b2506002084ab54a5ba797302e54dd722724d15f59cb6045b479",
+    "src/components/skills/SuggestedSkillsPanel.tsx": "84866fe830d043ba2b0e5681ff131f28013c46c2aede3340ebe730277950a32d",
+    "src/components/templates/ClassicAtsTemplate.tsx": "e3ea501959c3807d58b0c483a68ed9275b158384fd8876b81c35e988af1845bc",
+    "src/components/templates/CompactEngineerTemplate.tsx": "3d4fad2fc5b3607e30e35336e3af5a4d7afe3928fc860f9778fd2611389ffd25",
+    "src/components/templates/DenseSinglePageTemplate.tsx": "6298653d49b74a05c1031a6a653646c7115c7d1be4b35b9c52ac4147ee009a77",
+    "src/components/templates/LuxuriousGridTemplate.tsx": "dd01e95154dd6306eb708342410cf2ba5304826f749cc3d09bc87f96961f67cb",
+    "src/components/templates/MinimalExecutiveTemplate.tsx": "3cf260319e899a059a5b7e4d88c631c63eb6154413751b15d0f66499e9bf1a39",
+    "src/components/templates/ModernAtsTemplate.tsx": "cb7ad5f585d3d817c58928bd38da38a721d8d93eaf8d9bc3112c3ea1b089dc05",
+    "src/components/templates/TechnicalScholarTemplate.tsx": "c14d0beb259858e1ee9912fdb10909e7a9583a6cb98a35cdbf05f426bf562848",
+    "src/components/templates/TemplateRenderer.tsx": "e46d6bc4820db303142e1cf256394e1854e6d3d1dfa626017e32287c1715f666",
+    "src/components/ui/FigmaIcon.tsx": "b87f18e2a988ba59977e443750b94222073b859f7082d802062d598532120b47",
+    "src/components/ui/LoadingSkeletons.tsx": "0b67dcd88884572118341dd1e0663489ad4d5446f054382aaceb787d490b4ef3",
+    "src/components/ui/Tabs.tsx": "c5e03d3bbbcc1b418e03b92b6d9f6a3d3123cd61070aca105270e954ade879d8",
+    "src/components/usage/UsageLimitsDashboard.tsx": "a9e21e9f8823b3bf2cbf0690c21a604d568e9089a14d32b96eaef38f21ec40a4",
+    "src/components/workspace/AdaptiveResumeWorkspace.tsx": "e4dfafb42941fc9e48a02c607033270783063f3c7f03563a74b9c13bf7c9ce76",
+    "src/lib/ai/adapters/geminiAdapter.ts": "bfac1f552b2a1fba7f99c1a03e874d87e6a01f897ea04d6d3922c719856ea17b",
+    "src/lib/ai/adapters/groqAdapter.ts": "632a654902d78f411483e36358dc315ca0c13814b762fc48c41dff6471d44f6e",
+    "src/lib/ai/adapters/localDeterministicAdapter.ts": "b87288afbece5433c0cc8b9a935c9e493ff3e800685741c331169b3707abcfa7",
+    "src/lib/ai/adapters/openRouterAdapter.ts": "4e2bd0393f80ee72f7b33e3b3244c337298c67d908895ad4e8a0e2499fcd4e0a",
+    "src/lib/ai/providerFactory.ts": "4992fd1c626ff901ff883b7ba2e8908a20d787c8e10c36909cb3919593d95349",
+    "src/lib/ai/providerInterface.ts": "bec1dadeef33367e9caf36409f555d8859a07ff71e9eb3498de5486c1ba7e503",
+    "src/lib/ai/services/aiResumeParserService.ts": "5534e3043b82d7ff8be9336128fb73c4df705a2b52ecaff80b85250212a9f71f",
+    "src/lib/ai/services/xyzRewriterService.ts": "8f2d85f932b0a650c26e686ba6aa88b3f5122c012341a5db07cf26aef556da52",
+    "src/lib/api/response.ts": "d7b5c7fcbc072e0bf2ed85519e062655f4e6aeb8a36daa819333194c95e1f320",
+    "src/lib/auth/allowlist.ts": "1d1595d17bc9f318900338b4f23776ad5df073155757404ed53890cb0ad23745",
+    "src/lib/auth/clerk.ts": "8da12fdcfb62aef1ab30a1976a322d91a3372d7d19562789558830d5a3bf2b15",
+    "src/lib/cache/vaultClientCache.ts": "b01e8d039391312d8ededd2ada77988dc3c5e3bdddb6e85d53fdfcce2d35a1c7",
+    "src/lib/crypto/encryption.ts": "33befc341e692b05d1dd6b366a5e1fe3456aca71888fe2cf7e2741631d61d897",
+    "src/lib/db/client.ts": "b5c3e7ab46af2c19cd084c318cce9af1b918c699a5816e0656b35d4a7bf012da",
+    "src/lib/db/migrate.ts": "f001df8093e8069653e9e4c65c87cabfe87baa6f219884987688b7215ac8b9e7",
+    "src/lib/db/neonDnsFallback.ts": "db83051ee8acfb4bb67dec505b3a74995ce654b4c28c9cb9d60c5409181cf192",
+    "src/lib/db/projections.ts": "ddae7f277b69910875232dc4942febf52a18fde9e651e40d05e0c5abc22e92ee",
+    "src/lib/db/schema.ts": "2f92d76f1ab489d4562b2db30d79958922331d7d45f25f123f6db8aacae1018c",
+    "src/lib/db/tenant.ts": "c14d0e80349faf8502d97d32a731ae7bf7fa451378a045a4ab8d3b105ace70ca",
+    "src/lib/editor/atsLinter.ts": "4d1ede5e9c4e8b6b5f0cd9dba6350d3b4f553b7ec6db71acf914946f4789d140",
+    "src/lib/editor/autoFitLadder.ts": "7a1f41ff1f56bf8e4a732d551fe9d75b0a24a9a858d544a4b939b167f8fef4fa",
+    "src/lib/editor/indexedDbDraft.ts": "f6cd6e6ea250d7fe60bfab9b12e736f2f0c6427de8ac61c15e650c3fda77cc61",
+    "src/lib/editor/onePageA4Budgeter.ts": "950fd470d5997f94e5d9daa12c060885f03d00de774c65c06798b6c03f07604f",
+    "src/lib/editor/resumeDocStore.ts": "0497138c680826b1edcc42975fa0c5507892f73054015cfc77772cb251897a2a",
+    "src/lib/editor/versionDiffEngine.ts": "d0f08c8db3d50cc0e22d55e1c10c57afeb35c3f69ab1eb0b379582fb95187584",
+    "src/lib/export/docNormalizer.ts": "a18d5c10e2fa1a8a9690ed7ff6098120215ab048aa06c6db0e9ae5bcd75f1bd3",
+    "src/lib/export/docxGenerator.ts": "c6e0420559706a2bbbe21827b0173181b8529b9ca31d2729f72869289164d6da",
+    "src/lib/export/pdfGenerator.ts": "de39559a67b1a8dee4e28d698cf2a5c9c22e2960a011a286186f59ee0e6ed1e0",
+    "src/lib/export/plainTextSerializer.ts": "3510bebccbde3572f04a48130c516d26dc3b8506c4d5d5b6a3611a0eb1cca4c3",
+    "src/lib/export/resumeQualityGate.ts": "f5e45991985fabb7318998a9966f2d79ced72750483a0bee58490b40746566fc",
+    "src/lib/intelligence/canaryDetector.ts": "46fbe1125393455fd315210fce2e73f83318818d00af35263aa2f6f59064350e",
+    "src/lib/parsers/browserDocxParser.ts": "04bce3dc1512349c32863b69d6b295b1d2d9dca3c2457af03459c39fdef321d4",
+    "src/lib/parsers/browserPdfParser.ts": "efb620c7983f8151a379e46cba32538b4b7d4ef1fd60052a6d4e6d46ffd31bfc",
+    "src/lib/parsers/browserZipParser.ts": "816708cb68ae04436895cf96d27c1de2654af95f83fd8be4c888b00d46b45ebe",
+    "src/lib/parsers/clientIntakeParser.ts": "be02f60361006e32a22522e1b7f733ad2828306c15e6d8f25ccfe07f60aec168",
+    "src/lib/parsers/fileValidator.ts": "d3529341c9bb5e1389b009f28dce33f616e3d9cf6a27fa34a81473d3a1c41a0e",
+    "src/lib/parsers/resumeStructuringService.ts": "d7f5660c14714b5c0fbb0567aaa4414e6c645d1047f4eb311d9b3a032a3c3bc7",
+    "src/lib/repositories/bankRepository.ts": "a1ca497bff60b59699fdb11bf4f5724064cb31e350eab0b694d4be4bca082cf4",
+    "src/lib/repositories/importRepository.ts": "2019d52df19e172ba4541ef4d888da85f6344e10cf96247129c4c888bf0b8f76",
+    "src/lib/scoring/gapReportEngine.ts": "2efae8ccdaa5b343c85f69e1b9e904bf63ba15f31835337f439f4eda8da11d23",
+    "src/lib/scoring/matchScoreEngine.ts": "92000b4530eef9c490cac3a0fb0c765621dfa67d9bcd817de49491c302ef8cd8",
+    "src/lib/scoring/roleFitInsight.ts": "09dd0d75d7c4ca1358ea77be8a7c5360c892bcf62e9c4903b8120f0a8f9ea758",
+    "src/lib/scoring/skillsRoadmapEngine.ts": "9216f7f8ff31a1e4f6392c0522ea55309cbc0606d78ce7cc0cc20dff6fbfeec8",
+    "src/lib/security/ocrConsentService.ts": "20bcb49ca4bd7d62b27450fe48f0bddd85c9579ef19ac10b6082bbf406b3e0d9",
+    "src/lib/security/ocrRateLimiter.ts": "e451149b0426e89f3ea7c1a7cddb14b0e060dbfcbe45f710b0d0f9c2a6b39124",
+    "src/lib/security/ssrfProtection.ts": "c19e6dc795911675955d0d399cd0af158dd7bc7b79cac8ff5ed190ac50ef465d",
+    "src/lib/services/applicationService.ts": "b63369329e92d34bbb34bc116812590f11f9898cb5a6366de1bd590ddf1d7342",
+    "src/lib/services/careerGraphService.ts": "dfc95fbeb5343a471944854531fe6ebf67e44f3df5708bde3b1a9d3035051252",
+    "src/lib/services/completenessService.ts": "165da461ab5a8a1833947994689a71f0e4f4cf28238a402274b8f62ac350f0e2",
+    "src/lib/services/coverLetterService.ts": "caa6e43c697c041e0302dcc1935a7993ec04237f25dca240aedc78b103336709",
+    "src/lib/services/credentialService.ts": "cf46e3509cab20072788a75170c0b684bf42ab2fd62ab6a92be985b41eb50d4b",
+    "src/lib/services/draftRegenerationService.ts": "7bbabd0ae99253854fec9d16230f81a30a0829f7746dde1a570de8bb84be939b",
+    "src/lib/services/duplicateDetectionService.ts": "f8b8c2910bd70473489d6712c072f969084a00b39d6a517e1da80c6ace4353cd",
+    "src/lib/services/githubImportService.ts": "c05a108b80dc84da998ba5c1678543a57f56b71f1cfebcffd89847b62885c72f",
+    "src/lib/services/interviewChatService.ts": "855019e24485bda60e89f037e84efa0ca810befc31097ff1420235457b4baa60",
+    "src/lib/services/interviewPrepService.ts": "ca33d3febcc8627a3fc3aabc09205a29b281d87d07acec9810c23218f8f1066d",
+    "src/lib/services/jdAnalysisService.ts": "7487a62ebc7da7883983c3bb9c557cb883ed0bdcf12449b68c03508574f0475b",
+    "src/lib/services/jdIntelligenceService.ts": "a0d99fc8ea2fb56d6a2457644f90d43a65c6b4dbb032122e1a6e177a99631f4b",
+    "src/lib/services/jobScraperService.ts": "93657a56b91ff8c205517ea7afdefec125c0518f000d8236d90be0e9bb79b0ab",
+    "src/lib/services/portfolioSkillGrouping.ts": "3ff187cad3cb6a24353dd44b108acc3ba5607d4acf2d46499387011cff0d3a26",
+    "src/lib/services/projectRecommenderService.ts": "534b9d9ae0ff180e9bab8c0ced1d966d4b1af1e4b4a59ee59a33340731eacd44",
+    "src/lib/services/quantificationAssistant.ts": "6548d21d9e50ff17c93c1524883ba85bb6a1a582e2490ab061afe631c7fe969d",
+    "src/lib/services/resumeProvenanceService.ts": "53ce9697fa466fca3a106f8e76c96b83b89c61a6b4f7000b2293a8bf1c67926b",
+    "src/lib/services/resumeService.ts": "fe1d5065071bc714fe6e80e7b563fb39702d45bb3a29797cbe15d3d18533bf3c",
+    "src/lib/services/roleFitComparisonService.ts": "72f250c0d8427eb786e7a9913021c5c9737ececdf6f3ba648e9b919b290b7eaa",
+    "src/lib/services/settingsService.ts": "82850fee49b0fe3704dedbeeb95e7b5b5436b500236bc384ee529a2161dfb94f",
+    "src/lib/services/shareService.ts": "8befde512aae695d24958977ad31c8df34a494ffc0162f649fa7669c75437dbf",
+    "src/lib/services/tailoringService.ts": "31b8747d643891c8ecc435059c06aa4edb924339550311e058cba000b7c4fba4",
+    "src/lib/services/usageLimitService.ts": "b5057e6e9f6d579674b917cd06b495e0ef9bf1e30c98d04d7588c4943665d7bb",
+    "src/lib/services/vaultSuggestionService.ts": "d1bfa4be9ae62e740c210b1ad8dfbd7a647796e8e2137b82fa6c5c44693f1d80",
+    "src/lib/services/versionService.ts": "b646e1489c26a2bd1b968c6a1f6cf0f3a45ab131958208fbcaf830d58c2033e9",
+    "src/lib/tailoring/bulletRetriever.ts": "8db1e5a9df75537ca5d4a989a58d1b92c2b74635d8fb1937b43b15380616da43",
+    "src/lib/tailoring/experienceIsolation.ts": "1cbed0585ede74e0515aedfc61758c7f6b88fb69a4146ece6bb5260897c66b2e",
+    "src/lib/tailoring/projectAngleSelector.ts": "507eb57a5020a3d45fbce21fae59cd8564f653f1db2a0f2ef0a8dcf496bffc31",
+    "src/lib/tailoring/provenanceService.ts": "6c53685ed4f82172d75a5a9033d4f10966f58eda26cfb8051603841e6cd813c9",
+    "src/lib/tailoring/relevanceScorer.ts": "10ffbb2190f9ce2884b7f0f9916c25a6d3a9072f189809ae337caf3c2e355a51",
+    "src/lib/tailoring/truthBoundValidator.ts": "b4e5b6569e3d9dc4fcf5945d01b88de3eed65bf7eb1a8870fa9154f08756d95c",
+    "src/lib/tailoring/vaultProjectBuilder.ts": "a5f8253980977eeaade1bae476b7ad0f79fedb501550a6dcbe33b4909d4c5bdd",
+    "src/lib/utils/applicationStageUtils.ts": "8f3c05c1c1e63f2cc97408272c15394010bfcb451d0d7f2b18ab38630bae1c14",
+    "src/lib/utils/dateUtils.ts": "3f237b275d3013ce372e1f478f0281dbff5e0ce1697dcbbf9831e5fefc6faa81",
+    "src/lib/utils/fetchWithTimeout.ts": "5ab89f78942f6687698bf14dd996cc560b1472cc6cf8da042cc6f797f71ab952",
+    "src/lib/utils/projectUtils.ts": "1b24f23670ef996b551ffbe0e73ea259f0e758cc5cf870dd92e90eb1d39b8daa",
+    "src/lib/utils/resumeOrderUtils.ts": "def95721b24ecc306a7dad64f883846ef0ff1cded1817777d6865fe1ee081e15",
+    "src/lib/validation/bank.ts": "6964b694b092a44ddfd4928148094fb76c9980615f2c0ca1d0eac50b53567dc3",
+    "src/lib/validation/job.ts": "67b64471b5aeda7343483dbce357b67679a8394fae8f04ec6c653eb985f1ba65",
+    "src/lib/validation/resumeDoc.ts": "3699cea0bbaa78668ec982700b816994df0f74a3f017587a6de080f1da07170e",
+    "src/middleware.ts": "9da96633876c8c035febfcd206ac6d564b43553fadd2fd275dbb9aa53a2de9a0",
+    "src/types/bank.ts": "5cf561ce79ffbc355bb8b7f7dda67c39af4be9d9697b04df79a216b371098bb9",
+    "src/types/job.ts": "c9af364986e0ea00f3d2403f578546dab5f7004f8c67a87a18a9b06125885abe",
+    "src/types/resume.ts": "124bdbde713718a68e9997fe1a785894ee5150dd2abee9393e934e9f4435837b",
+    "tailwind.config.ts": "991a16f32065fea8ae2a6f25367352e7496d53ffce651f06becc0e669169f8a9",
+    "vitest.config.ts": "cefcd787eafa6640ade5ba910c34eb464caf94d78d3e57cdd1624ad87f573ed3"
+  },
+  "budgetStatuses": [
+    {
+      "route": "/",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/",
+      "metric": "clientComponents",
+      "previous": 7,
+      "current": 7,
+      "budget": 7,
+      "status": "within"
+    },
+    {
+      "route": "/",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/follow-up",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/follow-up",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/follow-up",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/follow-up",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/follow-up",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews/:param",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/interviews/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/prep",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/prep",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/prep",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/prep",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/applications/:param/prep",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param/rewrite",
+      "metric": "dbCalls",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param/rewrite",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param/rewrite",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param/rewrite",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/bullets/:param/rewrite",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "metric": "sequentialAwaits",
+      "previous": 2,
+      "current": 2,
+      "budget": 2,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/:param/bullets/reorder",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/bulk",
+      "metric": "dbCalls",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/bulk",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/bulk",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/bulk",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/bank/entries/bulk",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters/:param",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/cover-letters/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs",
+      "metric": "dbCalls",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param",
+      "metric": "dbCalls",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/analyze",
+      "metric": "dbCalls",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/analyze",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/analyze",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/analyze",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/analyze",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/intelligence",
+      "metric": "dbCalls",
+      "previous": 2,
+      "current": 2,
+      "budget": 2,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/intelligence",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/intelligence",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/intelligence",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/intelligence",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/match-score",
+      "metric": "dbCalls",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/match-score",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/match-score",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/match-score",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/match-score",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/project-recommendations",
+      "metric": "dbCalls",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/project-recommendations",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/project-recommendations",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/project-recommendations",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/project-recommendations",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/skills-roadmap",
+      "metric": "dbCalls",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/skills-roadmap",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/skills-roadmap",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/skills-roadmap",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/skills-roadmap",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/tailor",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/tailor",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/tailor",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/tailor",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/jobs/:param/tailor",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/bullets/tailor",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/bullets/tailor",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/bullets/tailor",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/bullets/tailor",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/bullets/tailor",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/docx",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/docx",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/docx",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/docx",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/docx",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/txt",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/txt",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/txt",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/txt",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/export/txt",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/provenance",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/provenance",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/provenance",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/provenance",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/provenance",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/quality-gate",
+      "metric": "dbCalls",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/quality-gate",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/quality-gate",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/quality-gate",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/quality-gate",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/regenerate",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/regenerate",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/regenerate",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/regenerate",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/regenerate",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/sync-to-vault",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/sync-to-vault",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/sync-to-vault",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/sync-to-vault",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/sync-to-vault",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/versions",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/versions",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/versions",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/versions",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resumes/:param/versions",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/settings",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/settings",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/settings",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/settings",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/settings",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/applications",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/applications",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/applications",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/applications",
+      "metric": "clientComponents",
+      "previous": 8,
+      "current": 8,
+      "budget": 8,
+      "status": "within"
+    },
+    {
+      "route": "/applications",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/bank",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/bank",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/bank",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/bank",
+      "metric": "clientComponents",
+      "previous": 11,
+      "current": 11,
+      "budget": 11,
+      "status": "within"
+    },
+    {
+      "route": "/bank",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/bank/intake",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/bank/intake",
+      "metric": "outboundFetches",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/bank/intake",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/bank/intake",
+      "metric": "clientComponents",
+      "previous": 8,
+      "current": 8,
+      "budget": 8,
+      "status": "within"
+    },
+    {
+      "route": "/bank/intake",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/chat",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/chat",
+      "metric": "outboundFetches",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/chat",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/chat",
+      "metric": "clientComponents",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/chat",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters",
+      "metric": "outboundFetches",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters",
+      "metric": "clientComponents",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters/:param",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters/:param",
+      "metric": "clientComponents",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/cover-letters/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/jobs",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/jobs",
+      "metric": "outboundFetches",
+      "previous": 2,
+      "current": 2,
+      "budget": 2,
+      "status": "within"
+    },
+    {
+      "route": "/jobs",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/jobs",
+      "metric": "clientComponents",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/jobs",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/jobs/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/jobs/:param",
+      "metric": "outboundFetches",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/jobs/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/jobs/:param",
+      "metric": "clientComponents",
+      "previous": 9,
+      "current": 9,
+      "budget": 9,
+      "status": "within"
+    },
+    {
+      "route": "/jobs/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/profile",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/profile",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/profile",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/profile",
+      "metric": "clientComponents",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/profile",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/resumes",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes",
+      "metric": "clientComponents",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/resumes",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/edit",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/edit",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/edit",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/edit",
+      "metric": "clientComponents",
+      "previous": 20,
+      "current": 20,
+      "budget": 20,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/edit",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/print",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/print",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/print",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/print",
+      "metric": "clientComponents",
+      "previous": 9,
+      "current": 9,
+      "budget": 9,
+      "status": "within"
+    },
+    {
+      "route": "/resumes/:param/print",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/settings",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings",
+      "metric": "clientComponents",
+      "previous": 5,
+      "current": 5,
+      "budget": 5,
+      "status": "within"
+    },
+    {
+      "route": "/settings",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/privacy",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/privacy",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/settings/privacy",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/privacy",
+      "metric": "clientComponents",
+      "previous": 6,
+      "current": 6,
+      "budget": 6,
+      "status": "within"
+    },
+    {
+      "route": "/settings/privacy",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/providers",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/providers",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/settings/providers",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/providers",
+      "metric": "clientComponents",
+      "previous": 6,
+      "current": 6,
+      "budget": 6,
+      "status": "within"
+    },
+    {
+      "route": "/settings/providers",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/usage",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/usage",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/settings/usage",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/settings/usage",
+      "metric": "clientComponents",
+      "previous": 6,
+      "current": 6,
+      "budget": 6,
+      "status": "within"
+    },
+    {
+      "route": "/settings/usage",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-in/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-in/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-in/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-in/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-in/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-up/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-up/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-up/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-up/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/sign-up/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/account",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/account",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/account",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/account",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/account",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/accept",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/accept",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/accept",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/accept",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/accept",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/reject",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/reject",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/reject",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/reject",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ai-runs/:param/reject",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph/edge/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph/edge/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph/edge/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph/edge/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/career-graph/edge/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/export/account.json",
+      "metric": "dbCalls",
+      "previous": 26,
+      "current": 26,
+      "budget": 26,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/export/account.json",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/export/account.json",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/export/account.json",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/export/account.json",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param",
+      "metric": "dbCalls",
+      "previous": 2,
+      "current": 2,
+      "budget": 2,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/commit",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/commit",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/commit",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/commit",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/commit",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/parse",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/parse",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/parse",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/parse",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/parse",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/reject",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/reject",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/reject",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/reject",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/:param/reject",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/github",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/github",
+      "metric": "outboundFetches",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/github",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/github",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/github",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/parse-resume",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/parse-resume",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/parse-resume",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/parse-resume",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/imports/parse-resume",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat",
+      "metric": "dbCalls",
+      "previous": 2,
+      "current": 2,
+      "budget": 2,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat/repo-context",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat/repo-context",
+      "metric": "outboundFetches",
+      "previous": 4,
+      "current": 4,
+      "budget": 4,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat/repo-context",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat/repo-context",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/interview-chat/repo-context",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/me",
+      "metric": "dbCalls",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/me",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/me",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/me",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/me",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr",
+      "metric": "dbCalls",
+      "previous": 2,
+      "current": 2,
+      "budget": 2,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr/consent",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr/consent",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr/consent",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr/consent",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/ocr/consent",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/overview/analyze-role",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/overview/analyze-role",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/overview/analyze-role",
+      "metric": "sequentialAwaits",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/overview/analyze-role",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/overview/analyze-role",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param/test",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param/test",
+      "metric": "outboundFetches",
+      "previous": 3,
+      "current": 3,
+      "budget": 3,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param/test",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param/test",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/provider-credentials/:param/test",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/s/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/s/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/s/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/s/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/s/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/u/:param",
+      "metric": "dbCalls",
+      "previous": 6,
+      "current": 6,
+      "budget": 6,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/u/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/u/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/u/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/public/u/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/quantification",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/quantification",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/quantification",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/quantification",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/quantification",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/branch",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/branch",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/branch",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/branch",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/branch",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/finalize",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/finalize",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/finalize",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/finalize",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/finalize",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/restore",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/restore",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/restore",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/restore",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/:param/restore",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/diff",
+      "metric": "dbCalls",
+      "previous": 2,
+      "current": 2,
+      "budget": 2,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/diff",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/diff",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/diff",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/resume-versions/diff",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares/:param",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares/:param",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/shares/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/usage/limits",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/usage/limits",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/usage/limits",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/usage/limits",
+      "metric": "clientComponents",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/api/v1/usage/limits",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/privacy",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/privacy",
+      "metric": "outboundFetches",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/privacy",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/privacy",
+      "metric": "clientComponents",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/privacy",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/s/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/s/:param",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/s/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/s/:param",
+      "metric": "clientComponents",
+      "previous": 9,
+      "current": 9,
+      "budget": 9,
+      "status": "within"
+    },
+    {
+      "route": "/s/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/u/:param",
+      "metric": "dbCalls",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/u/:param",
+      "metric": "outboundFetches",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/u/:param",
+      "metric": "sequentialAwaits",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    },
+    {
+      "route": "/u/:param",
+      "metric": "clientComponents",
+      "previous": 1,
+      "current": 1,
+      "budget": 1,
+      "status": "within"
+    },
+    {
+      "route": "/u/:param",
+      "metric": "heavyImports",
+      "previous": 0,
+      "current": 0,
+      "budget": 0,
+      "status": "within"
+    }
+  ],
+  "lastDiff": {
+    "resolved": [],
+    "needsReview": [],
+    "new": [],
+    "routeDeltas": []
+  }
+}

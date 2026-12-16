@@ -1,13 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { BankEntry, CompletenessReport, EntryType, AchievementBullet } from "@/types/bank";
 import { BankEntryCard } from "@/components/bank/BankEntryCard";
-import { BankEntryModal } from "@/components/bank/BankEntryModal";
 import { CompletenessWarning } from "@/components/bank/CompletenessWarning";
-import { DuplicateDetectorModal } from "@/components/bank/DuplicateDetectorModal";
-import { CareerGraphView } from "@/components/career/CareerGraphView";
-import { QuantificationAssistantModal } from "@/components/quantification/QuantificationAssistantModal";
 import { Plus, Search, Copy, RefreshCw, UploadCloud, CheckCircle } from "lucide-react";
 import Link from "next/link";
 import { Tabs } from "@/components/ui/Tabs";
@@ -18,6 +15,24 @@ import {
   invalidateVaultCache,
   setCachedVaultSnapshot,
 } from "@/lib/cache/vaultClientCache";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
+
+const BankEntryModal = dynamic(
+  () => import("@/components/bank/BankEntryModal").then((m) => m.BankEntryModal),
+  { ssr: false }
+);
+const DuplicateDetectorModal = dynamic(
+  () => import("@/components/bank/DuplicateDetectorModal").then((m) => m.DuplicateDetectorModal),
+  { ssr: false }
+);
+const CareerGraphView = dynamic(
+  () => import("@/components/career/CareerGraphView").then((m) => m.CareerGraphView),
+  { ssr: false }
+);
+const QuantificationAssistantModal = dynamic(
+  () => import("@/components/quantification/QuantificationAssistantModal").then((m) => m.QuantificationAssistantModal),
+  { ssr: false }
+);
 
 function sortEntriesForVault(a: BankEntry, b: BankEntry): number {
   if (a.entryType === "project" && b.entryType === "project") {
@@ -33,7 +48,6 @@ function sortEntriesForVault(a: BankEntry, b: BankEntry): number {
 
 export default function DataBankPage() {
   const [viewMode, setViewMode] = useState<"facts" | "graph">("facts");
-  const [entries, setEntries] = useState<BankEntry[]>([]);
   const [vaultEntries, setVaultEntries] = useState<BankEntry[]>([]);
   const [completeness, setCompleteness] = useState<CompletenessReport>();
   const [loading, setLoading] = useState(true);
@@ -53,85 +67,82 @@ export default function DataBankPage() {
     bullet: AchievementBullet;
   } | null>(null);
 
-  const fetchEntries = useCallback(async (forceRefresh = false) => {
-    const isUnfiltered = selectedType === "all" && !searchQuery.trim();
-    if (isUnfiltered && !forceRefresh) {
+  const fetchEntries = useCallback(async (forceRefresh = false, signal?: AbortSignal) => {
+    if (!forceRefresh) {
       const cached = getCachedVaultSnapshot();
       if (cached?.items) {
         const sortedCached = [...cached.items].sort(sortEntriesForVault);
-        setEntries(sortedCached);
         setVaultEntries(sortedCached);
         if (cached.completeness) setCompleteness(cached.completeness);
         setLoading(false);
       }
-    } else {
-      setLoading(true);
     }
 
     setLoadError(null);
     try {
-      let rawItems: BankEntry[] = [];
-      let comp: CompletenessReport | undefined;
+      const snapshot = await fetchBankEntriesCached({ forceRefresh });
+      if (signal?.aborted) return;
 
-      if (isUnfiltered) {
-        const snapshot = await fetchBankEntriesCached({ forceRefresh });
-        rawItems = snapshot.items || [];
-        comp = snapshot.completeness;
-      } else {
-        const params = new URLSearchParams();
-        if (selectedType !== "all") params.set("entryType", selectedType);
-        if (searchQuery.trim()) params.set("q", searchQuery.trim());
-
-        const res = await fetch(`/api/v1/bank/entries?${params.toString()}`);
-        if (!res.ok) throw new Error("Could not load Career Vault entries. Please retry.");
-        const data = await res.json();
-        rawItems = data.items || [];
-        comp = data.completeness;
-      }
-
-      const items = [...rawItems].sort(sortEntriesForVault);
-      setEntries(items);
-      if (isUnfiltered) {
-        setVaultEntries(items);
-      } else {
-        fetchBankEntriesCached()
-          .then((snap) => {
-            if (snap?.items) setVaultEntries(snap.items);
-          })
-          .catch(() => { });
-      }
-      setCompleteness(comp);
+      const sortedItems = [...(snapshot.items || [])].sort(sortEntriesForVault);
+      setVaultEntries(sortedItems);
+      setCompleteness(snapshot.completeness);
     } catch (err: any) {
+      if (err?.name === "AbortError" || signal?.aborted) return;
       console.error(err);
       setLoadError(err?.message || "Could not load your Career Vault right now.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [selectedType, searchQuery]);
+  }, []);
+
+  const entries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return vaultEntries.filter((entry) => {
+      if (selectedType !== "all" && entry.entryType !== selectedType) return false;
+      if (!q) return true;
+      if (entry.title?.toLowerCase().includes(q)) return true;
+      if (entry.organization?.toLowerCase().includes(q)) return true;
+      if (entry.location?.toLowerCase().includes(q)) return true;
+      if (entry.descriptionContext?.toLowerCase().includes(q)) return true;
+      if (entry.bullets?.some((b) => (b.text || "").toLowerCase().includes(q))) return true;
+      return false;
+    });
+  }, [vaultEntries, selectedType, searchQuery]);
 
   useEffect(() => {
-    fetchEntries();
+    const controller = new AbortController();
+    void fetchEntries(false, controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [fetchEntries]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchEntries(true);
   };
 
   const handleSaveEntry = async (data: any) => {
     if (entryToEdit) {
-      const res = await fetch(`/api/v1/bank/entries/${entryToEdit.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/bank/entries/${entryToEdit.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        },
+        15_000,
+      );
       if (!res.ok) throw new Error("Failed to update entry");
     } else {
-      const res = await fetch("/api/v1/bank/entries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/bank/entries",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        },
+        15_000,
+      );
       if (!res.ok) throw new Error("Failed to create entry");
     }
     invalidateVaultCache();
@@ -140,7 +151,7 @@ export default function DataBankPage() {
 
   const handleDeleteEntry = async (id: string) => {
     if (!confirm("Are you sure you want to delete this entry?")) return;
-    const res = await fetch(`/api/v1/bank/entries/${id}`, { method: "DELETE" });
+    const res = await fetchWithTimeout(`/api/v1/bank/entries/${id}`, { method: "DELETE" }, 15_000);
     if (res.ok) {
       invalidateVaultCache();
       setNotification("Entry deleted. Every resume built from it will ask again.");
@@ -153,11 +164,15 @@ export default function DataBankPage() {
   };
 
   const handleAddBullet = async (entryId: string, text: string) => {
-    const res = await fetch(`/api/v1/bank/entries/${entryId}/bullets`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
+    const res = await fetchWithTimeout(
+      `/api/v1/bank/entries/${entryId}/bullets`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      },
+      15_000,
+    );
     if (res.ok) {
       invalidateVaultCache();
       await fetchEntries(true);
@@ -166,6 +181,20 @@ export default function DataBankPage() {
       setTimeout(() => setNotification(null), 4000);
     }
   };
+
+  const mutateBullet = async (bulletId: string, init: RequestInit) =>
+    fetchWithTimeout(`/api/v1/bank/bullets/${bulletId}`, init, 15_000);
+
+  const postBulkEntriesAction = async (payload: Record<string, unknown>) =>
+    fetchWithTimeout(
+      "/api/v1/bank/entries/bulk",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      30_000,
+    );
 
   const handleUpdateBullet = async (bulletId: string, updated: any) => {
     let expectedRowVersion = 1;
@@ -177,7 +206,7 @@ export default function DataBankPage() {
       }
     }
 
-    const res = await fetch(`/api/v1/bank/bullets/${bulletId}`, {
+    const res = await mutateBullet(bulletId, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...updated, expectedRowVersion }),
@@ -189,7 +218,7 @@ export default function DataBankPage() {
   };
 
   const handleDeleteBullet = async (bulletId: string) => {
-    const res = await fetch(`/api/v1/bank/bullets/${bulletId}`, { method: "DELETE" });
+    const res = await mutateBullet(bulletId, { method: "DELETE" });
     if (res.ok) {
       invalidateVaultCache();
       await fetchEntries(true);
@@ -211,18 +240,21 @@ export default function DataBankPage() {
       });
 
     // Apply optimistic reorder instantly in UI & cache
-    setEntries((prev) => reorderBulletsList(prev));
     setVaultEntries((prev) => {
       const updated = reorderBulletsList(prev);
       setCachedVaultSnapshot({ items: updated, completeness, fetchedAt: Date.now() });
       return updated;
     });
 
-    const res = await fetch(`/api/v1/bank/entries/${entryId}/bullets/reorder`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bulletIds }),
-    });
+    const res = await fetchWithTimeout(
+      `/api/v1/bank/entries/${entryId}/bullets/reorder`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bulletIds }),
+      },
+      15_000,
+    );
     if (!res.ok) {
       invalidateVaultCache();
       await fetchEntries(true);
@@ -244,21 +276,16 @@ export default function DataBankPage() {
         )
         .sort(sortEntriesForVault);
 
-    setEntries((prev) => applySortOrders(prev));
     setVaultEntries((prev) => {
       const updated = applySortOrders(prev);
       setCachedVaultSnapshot({ items: updated, completeness, fetchedAt: Date.now() });
       return updated;
     });
 
-    const res = await fetch("/api/v1/bank/entries/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "reorder",
-        entryIds: Object.keys(orderMap),
-        orderMap,
-      }),
+    const res = await postBulkEntriesAction({
+      action: "reorder",
+      entryIds: Object.keys(orderMap),
+      orderMap,
     });
     if (!res.ok) {
       invalidateVaultCache();
@@ -306,11 +333,7 @@ export default function DataBankPage() {
   });
 
   const handleDetectDuplicates = async () => {
-    const res = await fetch("/api/v1/bank/entries/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "detect_duplicates" }),
-    });
+    const res = await postBulkEntriesAction({ action: "detect_duplicates" });
     if (res.ok) {
       const data = await res.json();
       setDuplicateReport(data);
@@ -586,20 +609,24 @@ export default function DataBankPage() {
         )}
       </Tabs>
 
-      <BankEntryModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        entryToEdit={entryToEdit}
-        defaultEntryType={activeAddMeta.entryType}
-        existingEntries={vaultEntries.length > 0 ? vaultEntries : entries}
-        onSave={handleSaveEntry}
-      />
+      {isModalOpen && (
+        <BankEntryModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          entryToEdit={entryToEdit}
+          defaultEntryType={activeAddMeta.entryType}
+          existingEntries={vaultEntries.length > 0 ? vaultEntries : entries}
+          onSave={handleSaveEntry}
+        />
+      )}
 
-      <DuplicateDetectorModal
-        isOpen={isDuplicateModalOpen}
-        onClose={() => setIsDuplicateModalOpen(false)}
-        duplicates={duplicateReport}
-      />
+      {isDuplicateModalOpen && (
+        <DuplicateDetectorModal
+          isOpen={isDuplicateModalOpen}
+          onClose={() => setIsDuplicateModalOpen(false)}
+          duplicates={duplicateReport}
+        />
+      )}
 
       {quantifyTarget && (
         <QuantificationAssistantModal

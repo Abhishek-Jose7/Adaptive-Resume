@@ -13,17 +13,37 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: bulletId } = await params;
+    const [user, { id: bulletId }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json().catch(() => ({}));
     const { forceLocal, targetKeywords } = body;
 
-    // 1. Fetch bullet
-    const bullets = await db
-      .select()
-      .from(achievementBullets)
-      .where(and(eq(achievementBullets.id, bulletId), eq(achievementBullets.userId, user.userId)))
-      .limit(1);
+    // 1. Fetch bullet and its verified facts concurrently
+    const [bullets, facts] = await Promise.all([
+      db
+        .select({
+          id: achievementBullets.id,
+          entryId: achievementBullets.entryId,
+          text: achievementBullets.text,
+        })
+        .from(achievementBullets)
+        .where(and(eq(achievementBullets.id, bulletId), eq(achievementBullets.userId, user.userId)))
+        .limit(1),
+      db
+        .select({
+          id: bulletFacts.id,
+          factType: bulletFacts.factType,
+          factKey: bulletFacts.factKey,
+          valueText: bulletFacts.valueText,
+          valueNumber: bulletFacts.valueNumber,
+          unit: bulletFacts.unit,
+          currencyCode: bulletFacts.currencyCode,
+          metricKind: bulletFacts.metricKind,
+          verificationStatus: bulletFacts.verificationStatus,
+        })
+        .from(bulletFacts)
+        .where(and(eq(bulletFacts.bulletId, bulletId), eq(bulletFacts.userId, user.userId)))
+        .limit(100),
+    ]);
 
     if (bullets.length === 0) {
       return apiError("NOT_FOUND", "Achievement bullet not found", 404);
@@ -33,22 +53,22 @@ export async function POST(
 
     // 2. Fetch parent entry
     const entries = await db
-      .select()
+      .select({
+        id: bankEntries.id,
+        title: bankEntries.title,
+        organization: bankEntries.organization,
+        descriptionContext: bankEntries.descriptionContext,
+      })
       .from(bankEntries)
       .where(and(eq(bankEntries.id, bullet.entryId), eq(bankEntries.userId, user.userId)))
       .limit(1);
 
     const parentEntry = entries[0] || {
+      id: bullet.entryId,
       title: "Career Achievement",
       organization: null,
       descriptionContext: null,
     };
-
-    // 3. Fetch facts
-    const facts = await db
-      .select()
-      .from(bulletFacts)
-      .where(and(eq(bulletFacts.bulletId, bulletId), eq(bulletFacts.userId, user.userId)));
 
     // 4. Run Google XYZ Rewrite Service
     const result = await XyzRewriterService.rewriteBullet(

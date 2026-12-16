@@ -5,6 +5,14 @@ import { Mail, Plus, Trash2, ArrowRight, Clock, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CoverLetterTone } from "@/lib/services/coverLetterService";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
+import {
+  fetchCoverLettersCached,
+  fetchJobsSummaryCached,
+  getCachedCoverLetters,
+  getCachedJobsSummary,
+  invalidateCoverLettersCache,
+} from "@/lib/cache/vaultClientCache";
 
 interface CoverLetterItem {
   id: string;
@@ -27,33 +35,45 @@ export default function CoverLettersPage() {
   const [selectedJobId, setSelectedJobId] = useState("");
   const [selectedTone, setSelectedTone] = useState<CoverLetterTone>("professional");
   const [generating, setGenerating] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(30);
 
-  const fetchLetters = async () => {
-    setLoading(true);
+  const loadData = async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+    const hasCachedLetters = Boolean(getCachedCoverLetters<CoverLetterItem>());
+    if (!hasCachedLetters) setLoading(true);
     try {
-      const [res, jobsRes] = await Promise.all([
-        fetch("/api/v1/cover-letters"),
-        fetch("/api/v1/jobs"),
+      const [lettersList, jobsList] = await Promise.all([
+        fetchCoverLettersCached<CoverLetterItem>(options),
+        fetchJobsSummaryCached<{ id: string; title: string; company: string }>(options),
       ]);
-      const [lettersJson, jobsJson] = await Promise.all([
-        res.ok ? res.json() : Promise.resolve(null),
-        jobsRes.ok ? jobsRes.json() : Promise.resolve(null),
-      ]);
-      if (lettersJson) {
-        setLetters(lettersJson.data || lettersJson || []);
-      }
-      if (jobsJson) {
-        setAvailableJobs(jobsJson.data || jobsJson || []);
-      }
+      if (options?.signal?.aborted) return;
+      setLetters(Array.isArray(lettersList) ? lettersList : []);
+      setAvailableJobs(Array.isArray(jobsList) ? jobsList : []);
     } catch (err) {
-      console.error("Failed to load cover letters", err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error("Failed to load cover letters", err);
+      }
     } finally {
-      setLoading(false);
+      if (!options?.signal?.aborted) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    fetchLetters();
+    const controller = new AbortController();
+    const cachedLetters = getCachedCoverLetters<CoverLetterItem>();
+    const cachedJobs = getCachedJobsSummary<{ id: string; title: string; company: string }>();
+    if (cachedLetters) {
+      setLetters(cachedLetters);
+      setLoading(false);
+    }
+    if (cachedJobs) {
+      setAvailableJobs(cachedJobs);
+    }
+    void loadData({ signal: controller.signal });
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -62,16 +82,21 @@ export default function CoverLettersPage() {
 
     setGenerating(true);
     try {
-      const res = await fetch("/api/v1/cover-letters", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jobId: selectedJobId,
-          tone: selectedTone,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/cover-letters",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jobId: selectedJobId,
+            tone: selectedTone,
+          }),
+        },
+        45_000,
+      );
 
       if (res.ok) {
+        invalidateCoverLettersCache();
         const json = await res.json();
         const created = json.data || json;
         router.push(`/cover-letters/${created.id}`);
@@ -87,10 +112,11 @@ export default function CoverLettersPage() {
     if (!confirm("Are you sure you want to delete this cover letter?")) return;
     setLetters((prev) => prev.filter((l) => l.id !== id));
     try {
-      await fetch(`/api/v1/cover-letters/${id}`, { method: "DELETE" });
+      await fetchWithTimeout(`/api/v1/cover-letters/${id}`, { method: "DELETE" }, 15_000);
+      invalidateCoverLettersCache();
     } catch (err) {
       console.error("Delete error:", err);
-      fetchLetters();
+      void loadData({ forceRefresh: true });
     }
   };
 
@@ -129,6 +155,17 @@ export default function CoverLettersPage() {
               </li>
             ))}
           </ul>
+          {letters.length > visibleCount && (
+            <div className="border-t border-rule px-4 py-3 text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 30)}
+                className="btn btn-sm btn-quiet"
+              >
+                Show more ({letters.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
         </div>
       ) : letters.length === 0 ? (
         <div className="panel px-6 py-14 text-center">
@@ -149,7 +186,7 @@ export default function CoverLettersPage() {
             <span>tone in brackets</span>
           </div>
           <ul className="divide-y divide-rule">
-            {letters.map((letter) => (
+            {letters.slice(0, visibleCount).map((letter) => (
               <li key={letter.id} className="group px-4 py-3.5 hover:bg-paper-alt sm:px-5">
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
@@ -186,6 +223,17 @@ export default function CoverLettersPage() {
               </li>
             ))}
           </ul>
+          {letters.length > visibleCount && (
+            <div className="border-t border-rule px-4 py-3 text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 30)}
+                className="btn btn-sm btn-quiet"
+              >
+                Show more ({letters.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
         </div>
       )}
 

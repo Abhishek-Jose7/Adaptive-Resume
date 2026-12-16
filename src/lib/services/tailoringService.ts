@@ -12,6 +12,11 @@ import { diffWords } from "diff";
 
 import { XyzRewriterService } from "../ai/services/xyzRewriterService";
 import { CanaryDetector } from "../intelligence/canaryDetector";
+import {
+  fetchActiveBankEntries,
+  fetchActiveBullets,
+  fetchUserBulletFacts,
+} from "../db/projections";
 
 export interface DiffChunk {
   value: string;
@@ -93,7 +98,7 @@ export class TailoringService {
         .where(and(eq(jobs.userId, userId), eq(jobs.id, jobId)))
         .limit(1),
       db
-        .select()
+        .select({ analysisJson: jdAnalyses.analysisJson })
         .from(jdAnalyses)
         .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
         .limit(1),
@@ -121,18 +126,9 @@ export class TailoringService {
     try {
       // 2. Fetch active (non-deleted) User Bank Entries, Bullets, and Facts concurrently
       const [userEntries, userBullets, userFacts] = await Promise.all([
-        db
-          .select()
-          .from(bankEntries)
-          .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-        db
-          .select()
-          .from(achievementBullets)
-          .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-        db
-          .select()
-          .from(bulletFacts)
-          .where(eq(bulletFacts.userId, userId)),
+        fetchActiveBankEntries(userId),
+        fetchActiveBullets(userId),
+        fetchUserBulletFacts(userId),
       ]);
 
       // Assemble hierarchical entries
@@ -523,7 +519,18 @@ CRITICAL INTEGRITY AND WRITING RULES:
    */
   static async getRun(userId: string, runId: string): Promise<AiRunDetails | null> {
     const list = await db
-      .select()
+      .select({
+        id: aiRuns.id,
+        userId: aiRuns.userId,
+        jobId: aiRuns.jobId,
+        provider: aiRuns.provider,
+        model: aiRuns.model,
+        promptVersion: aiRuns.promptVersion,
+        tokensIn: aiRuns.tokensIn,
+        tokensOut: aiRuns.tokensOut,
+        validatorReportJson: aiRuns.validatorReportJson,
+        createdAt: aiRuns.createdAt,
+      })
       .from(aiRuns)
       .where(and(eq(aiRuns.userId, userId), eq(aiRuns.id, runId)))
       .limit(1);

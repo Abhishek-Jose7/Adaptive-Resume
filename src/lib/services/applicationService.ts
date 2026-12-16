@@ -56,7 +56,8 @@ export class ApplicationService {
           ? and(eq(applications.userId, userId), eq(applications.status, statusFilter))
           : eq(applications.userId, userId)
       )
-      .orderBy(desc(applications.updatedAt));
+      .orderBy(desc(applications.updatedAt))
+      .limit(250);
 
     return list.map((item) => ({
       ...item,
@@ -99,14 +100,39 @@ export class ApplicationService {
 
     const [clList, interviews] = await Promise.all([
       db
-        .select()
+        .select({
+          id: coverLetters.id,
+          userId: coverLetters.userId,
+          jobId: coverLetters.jobId,
+          applicationId: coverLetters.applicationId,
+          title: coverLetters.title,
+          content: coverLetters.content,
+          tone: coverLetters.tone,
+          createdAt: coverLetters.createdAt,
+          updatedAt: coverLetters.updatedAt,
+        })
         .from(coverLetters)
-        .where(and(eq(coverLetters.userId, userId), eq(coverLetters.applicationId, id))),
+        .where(and(eq(coverLetters.userId, userId), eq(coverLetters.applicationId, id)))
+        .limit(50),
       db
-        .select()
+        .select({
+          id: applicationInterviews.id,
+          userId: applicationInterviews.userId,
+          applicationId: applicationInterviews.applicationId,
+          roundName: applicationInterviews.roundName,
+          roundNumber: applicationInterviews.roundNumber,
+          scheduledAt: applicationInterviews.scheduledAt,
+          completedAt: applicationInterviews.completedAt,
+          interviewers: applicationInterviews.interviewers,
+          status: applicationInterviews.status,
+          feedbackNotes: applicationInterviews.feedbackNotes,
+          prepNotes: applicationInterviews.prepNotes,
+          createdAt: applicationInterviews.createdAt,
+        })
         .from(applicationInterviews)
         .where(and(eq(applicationInterviews.userId, userId), eq(applicationInterviews.applicationId, id)))
-        .orderBy(asc(applicationInterviews.roundNumber)),
+        .orderBy(asc(applicationInterviews.roundNumber))
+        .limit(50),
     ]);
 
     return {

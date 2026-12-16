@@ -53,30 +53,35 @@ export async function runMigrations() {
       );
     `);
 
-    // 2. Fetch already executed migrations and live schema artifacts
-    const executedRows = await sql<{ file_name: string; checksum: string }[]>`
-      SELECT file_name, checksum FROM _migrations_journal;
-    `;
+    // 2. Fetch already executed migrations and live schema artifacts in parallel
+    const [
+      executedRows,
+      existingTableRows,
+      existingConstraintRows,
+      existingColumnRows,
+      existingIndexRows,
+    ] = await Promise.all([
+      sql<{ file_name: string; checksum: string }[]>`
+        SELECT file_name, checksum FROM _migrations_journal;
+      `,
+      sql<{ table_name: string }[]>`
+        SELECT table_name FROM information_schema.tables WHERE table_schema = 'public';
+      `,
+      sql<{ constraint_name: string }[]>`
+        SELECT constraint_name FROM information_schema.table_constraints WHERE table_schema = 'public';
+      `,
+      sql<{ table_name: string; column_name: string }[]>`
+        SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public';
+      `,
+      sql<{ indexname: string }[]>`
+        SELECT indexname FROM pg_indexes WHERE schemaname = 'public';
+      `,
+    ]);
+
     const journalMap = new Map(executedRows.map((r) => [r.file_name, r.checksum]));
-
-    const existingTableRows = await sql<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.tables WHERE table_schema = 'public';
-    `;
     const liveTables = new Set(existingTableRows.map((r) => r.table_name));
-
-    const existingConstraintRows = await sql<{ constraint_name: string }[]>`
-      SELECT constraint_name FROM information_schema.table_constraints WHERE table_schema = 'public';
-    `;
     const liveConstraints = new Set(existingConstraintRows.map((r) => r.constraint_name));
-
-    const existingColumnRows = await sql<{ table_name: string; column_name: string }[]>`
-      SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public';
-    `;
     const liveColumns = new Set(existingColumnRows.map((r) => `${r.table_name}.${r.column_name}`));
-
-    const existingIndexRows = await sql<{ indexname: string }[]>`
-      SELECT indexname FROM pg_indexes WHERE schemaname = 'public';
-    `;
     const liveIndexes = new Set(existingIndexRows.map((r) => r.indexname));
 
     // Specification of required schema artifacts per migration file
@@ -196,6 +201,9 @@ export async function runMigrations() {
           "share_links.view_count",
           "share_links.last_viewed_at",
         ],
+      },
+      "0008_applications_resume_version_idx.sql": {
+        indexes: ["applications_resume_version_idx"],
       },
     };
 

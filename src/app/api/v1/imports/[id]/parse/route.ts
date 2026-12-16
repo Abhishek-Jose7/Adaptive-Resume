@@ -29,27 +29,42 @@ const ParseStagedItemsSchema = z.object({
   sourceLabel: z.string().optional(),
 });
 
+async function persistAndLoadStagedItems(
+  userId: string,
+  batchId: string,
+  stagedItems: Array<{
+    entryType: string;
+    rawSnippet?: string;
+    parsedDataJson: any;
+    confidence?: number;
+  }>
+) {
+  const [stagedIds] = await Promise.all([
+    ImportRepository.addStagedItems(userId, batchId, stagedItems),
+    ImportRepository.syncPersonalDetailsToProfile(userId, stagedItems, {
+      overwriteExisting: false,
+    }).catch((err) => console.warn("Failed to auto-sync personal details to profile:", err)),
+  ]);
+  const items = await ImportRepository.getStagedItems(userId, batchId);
+  return { stagedIds, items };
+}
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: batchId } = await params;
+    const [user, { id: batchId }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json();
 
     const validated = ParseStagedItemsSchema.parse(body);
 
     if (validated.items && validated.items.length > 0) {
-      await ImportRepository.syncPersonalDetailsToProfile(user.userId, validated.items, {
-        overwriteExisting: false,
-      }).catch((err) => console.warn("Failed to auto-sync personal details to profile:", err));
-      const stagedIds = await ImportRepository.addStagedItems(
+      const { stagedIds, items } = await persistAndLoadStagedItems(
         user.userId,
         batchId,
         validated.items
       );
-      const items = await ImportRepository.getStagedItems(user.userId, batchId);
       return apiSuccess({ stagedCount: stagedIds.length, stagedIds, items }, 201);
     }
 
@@ -59,15 +74,11 @@ export async function POST(
         validated.mimeType || "image/png",
         validated.sourceLabel || "Scanned Resume"
       );
-      await ImportRepository.syncPersonalDetailsToProfile(user.userId, parseResult.stagedItems, {
-        overwriteExisting: false,
-      }).catch((err) => console.warn("Failed to auto-sync personal details to profile:", err));
-      const stagedIds = await ImportRepository.addStagedItems(
+      const { stagedIds, items } = await persistAndLoadStagedItems(
         user.userId,
         batchId,
         parseResult.stagedItems
       );
-      const items = await ImportRepository.getStagedItems(user.userId, batchId);
       return apiSuccess({
         stagedCount: stagedIds.length,
         stagedIds,
@@ -83,15 +94,11 @@ export async function POST(
         validated.rawText,
         validated.sourceLabel || "Uploaded Resume"
       );
-      await ImportRepository.syncPersonalDetailsToProfile(user.userId, parseResult.stagedItems, {
-        overwriteExisting: false,
-      }).catch((err) => console.warn("Failed to auto-sync personal details:", err));
-      const stagedIds = await ImportRepository.addStagedItems(
+      const { stagedIds, items } = await persistAndLoadStagedItems(
         user.userId,
         batchId,
         parseResult.stagedItems
       );
-      const items = await ImportRepository.getStagedItems(user.userId, batchId);
       return apiSuccess({
         stagedCount: stagedIds.length,
         stagedIds,

@@ -23,8 +23,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
 
     const entry = await BankRepository.getEntryById(user.userId, id);
     if (!entry) {
@@ -42,8 +41,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json();
 
     const validated = UpdateEntrySchema.parse(body);
@@ -75,8 +73,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
 
     await BankRepository.softDeleteEntry(user.userId, id);
     return apiSuccess({ deleted: true, id });

@@ -39,7 +39,7 @@ export class ShareService {
 
     // Verify version belongs to user
     const versions = await db
-      .select()
+      .select({ id: resumeVersions.id })
       .from(resumeVersions)
       .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.id, resumeVersionId)))
       .limit(1);
@@ -211,7 +211,8 @@ export class ShareService {
       })
       .from(shareLinks)
       .where(eq(shareLinks.userId, userId))
-      .orderBy(desc(shareLinks.createdAt));
+      .orderBy(desc(shareLinks.createdAt))
+      .limit(100);
 
     return rows.map((row) => {
       const expiresMs = row.expiresAt.getTime();

@@ -13,9 +13,11 @@ export async function GET(
   }
 
   const { id: resumeId } = await params;
+  const modeParam = req.nextUrl.searchParams.get("mode");
+  const mode = modeParam === "print" ? "print" : "send";
 
   try {
-    const { blob: docxBlob, filename } = await ResumeService.exportDocxWithFilename(userId, resumeId);
+    const { blob: docxBlob, filename } = await ResumeService.exportDocxWithFilename(userId, resumeId, mode);
     const arrayBuffer = await docxBlob.arrayBuffer();
 
     return new NextResponse(arrayBuffer, {

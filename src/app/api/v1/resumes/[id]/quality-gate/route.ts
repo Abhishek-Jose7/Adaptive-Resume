@@ -14,8 +14,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthUserId(req);
-    const { id: resumeId } = await params;
+    const [userId, { id: resumeId }] = await Promise.all([getAuthUserId(req), params]);
 
     const resume = await ResumeService.getResume(userId, resumeId);
     if (!resume) return errorResponse("NOT_FOUND", "Resume not found", 404);

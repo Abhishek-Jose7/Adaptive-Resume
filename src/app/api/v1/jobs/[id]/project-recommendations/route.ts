@@ -11,16 +11,15 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const userId = await getAuthUserId();
+  const [userId, { id: jobId }] = await Promise.all([getAuthUserId(), params]);
   if (!userId) return errorResponse("UNAUTHENTICATED", "Sign in required", 401);
-
-  const { id: jobId } = await params;
 
   try {
     const [jd] = await db
-      .select()
+      .select({ analysisJson: jdAnalyses.analysisJson })
       .from(jdAnalyses)
-      .where(and(eq(jdAnalyses.jobId, jobId), eq(jdAnalyses.userId, userId)));
+      .where(and(eq(jdAnalyses.jobId, jobId), eq(jdAnalyses.userId, userId)))
+      .limit(1);
 
     if (!jd) {
       return errorResponse("NOT_FOUND", "Job analysis not found. Please analyze the JD first.", 404);

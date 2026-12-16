@@ -8,8 +8,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; interviewId: string }> }
 ) {
   try {
-    const userId = await getAuthUserId(req);
-    const { id: applicationId, interviewId } = await params;
+    const [userId, { id: applicationId, interviewId }] = await Promise.all([
+      getAuthUserId(req),
+      params,
+    ]);
     const body = await req.json();
     const updated = await ApplicationService.updateInterview(
       userId,
@@ -29,8 +31,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; interviewId: string }> }
 ) {
   try {
-    const userId = await getAuthUserId(req);
-    const { id: applicationId, interviewId } = await params;
+    const [userId, { id: applicationId, interviewId }] = await Promise.all([
+      getAuthUserId(req),
+      params,
+    ]);
     const deleted = await ApplicationService.deleteInterview(
       userId,
       interviewId,

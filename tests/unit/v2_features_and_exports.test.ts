@@ -136,9 +136,12 @@ describe("Export Parity, Vault Sync, Interview Prep & Portfolio Analytics", () =
     expect(docxBlob.size).toBeGreaterThan(1000);
     const zip = await JSZip.loadAsync(await docxBlob.arrayBuffer());
     const documentXml = await zip.file("word/document.xml")?.async("string");
+    const relsXml = await zip.file("word/_rels/document.xml.rels")?.async("string");
     expect(documentXml).toBeTruthy();
     expect(documentXml).toContain("AWS Certified Developer");
-    expect(documentXml).toContain("https://github.com/mayarao");
+    expect(documentXml).toContain("w:hyperlink");
+    expect(documentXml).toContain("GitHub");
+    expect(relsXml).toContain("https://github.com/mayarao");
     expect(documentXml).not.toContain("Secret Stealth Project");
   });
 

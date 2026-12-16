@@ -1,0 +1,9 @@
+{
+  "expectedUsers": null,
+  "targetRps": 100,
+  "scaleNotes": "expectedUsers left null (unknown); targetRps set to 100 from 100+ RPS target.",
+  "scaleGate": {
+    "expectedUsers": 10000,
+    "targetRps": 100
+  }
+}

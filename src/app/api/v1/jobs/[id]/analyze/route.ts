@@ -28,34 +28,33 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
 
-    const [job] = await db
-      .select()
-      .from(jobs)
-      .where(and(eq(jobs.userId, user.userId), eq(jobs.id, id)))
-      .limit(1);
+    const promptVersion = "v1.3";
+
+    const [[job], [cached]] = await Promise.all([
+      db
+        .select({ rawText: jobs.rawText })
+        .from(jobs)
+        .where(and(eq(jobs.userId, user.userId), eq(jobs.id, id)))
+        .limit(1),
+      db
+        .select({ analysisJson: jdAnalyses.analysisJson })
+        .from(jdAnalyses)
+        .where(
+          and(
+            eq(jdAnalyses.userId, user.userId),
+            eq(jdAnalyses.jobId, id),
+            eq(jdAnalyses.promptVersion, promptVersion)
+          )
+        )
+        .orderBy(desc(jdAnalyses.createdAt))
+        .limit(1),
+    ]);
 
     if (!job) {
       return apiError("NOT_FOUND", "Target job not found", 404);
     }
-
-    const promptVersion = "v1.3";
-
-    // Check cache by jobId and promptVersion (PRD Section 6.5 N4 / 7.7)
-    const [cached] = await db
-      .select()
-      .from(jdAnalyses)
-      .where(
-        and(
-          eq(jdAnalyses.userId, user.userId),
-          eq(jdAnalyses.jobId, id),
-          eq(jdAnalyses.promptVersion, promptVersion)
-        )
-      )
-      .orderBy(desc(jdAnalyses.createdAt))
-      .limit(1);
 
     if (cached) {
       return apiSuccess({ analysis: cached.analysisJson, cached: true });
@@ -87,14 +86,13 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id } = await params;
+    const [user, { id }] = await Promise.all([getAuthenticatedUser(req), params]);
     const body = await req.json();
 
     const validated = KeywordOverrideSchema.parse(body);
 
     const [latestAnalysis] = await db
-      .select()
+      .select({ id: jdAnalyses.id, analysisJson: jdAnalyses.analysisJson })
       .from(jdAnalyses)
       .where(and(eq(jdAnalyses.userId, user.userId), eq(jdAnalyses.jobId, id)))
       .orderBy(desc(jdAnalyses.createdAt))

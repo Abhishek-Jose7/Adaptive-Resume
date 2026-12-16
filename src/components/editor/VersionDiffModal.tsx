@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { ResumeVersionDiff, BulletDiffItem } from "@/types/resume";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface VersionDiffModalProps {
   isOpen: boolean;
@@ -53,26 +54,35 @@ export function VersionDiffModal({
     }
   }, [versions]);
 
-  const fetchDiff = useCallback(async () => {
+  const fetchDiff = useCallback(async (signal?: AbortSignal) => {
     if (!baseId || !targetId) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/resume-versions/diff?baseId=${baseId}&targetId=${targetId}`);
+      const res = await fetchWithTimeout(
+        `/api/v1/resume-versions/diff?baseId=${baseId}&targetId=${targetId}`,
+        { signal },
+        20_000,
+      );
       if (!res.ok) throw new Error("Failed to compute version difference");
       const data = await res.json();
-      setDiff(data);
+      if (!signal?.aborted) setDiff(data);
     } catch (err: any) {
-      console.error(err);
-      alert(err.message || "Failed to load version diff");
+      if (err?.name !== "AbortError" && !signal?.aborted) {
+        console.error(err);
+        alert(err.message || "Failed to load version diff");
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [baseId, targetId]);
 
   useEffect(() => {
-    if (isOpen && baseId && targetId) {
-      fetchDiff();
-    }
+    if (!isOpen || !baseId || !targetId) return;
+    const controller = new AbortController();
+    void fetchDiff(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [isOpen, baseId, targetId, fetchDiff]);
 
   if (!isOpen) return null;
@@ -80,9 +90,11 @@ export function VersionDiffModal({
   const handleBranch = async (versionId: string) => {
     setBranching(true);
     try {
-      const res = await fetch(`/api/v1/resume-versions/${versionId}/branch`, {
-        method: "POST",
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/resume-versions/${versionId}/branch`,
+        { method: "POST" },
+        20_000,
+      );
       if (!res.ok) throw new Error("Failed to branch version");
       setStatusMessage("New resume branch created successfully!");
       setTimeout(() => setStatusMessage(null), 3000);

@@ -7,6 +7,7 @@ import { checkAndConsumeOcrRateLimit } from "@/lib/security/ocrRateLimiter";
 import { OcrConsentService } from "@/lib/security/ocrConsentService";
 import { ResumeStructuringService } from "@/lib/parsers/resumeStructuringService";
 import { ImportRepository } from "@/lib/repositories/importRepository";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = new Set([
@@ -16,6 +17,48 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
 ]);
 const OCR_SPACE_ENDPOINT = "https://api.ocr.space/parse/image";
+
+async function callOcrSpace(ocrFormData: FormData): Promise<string> {
+  const response = await fetchWithTimeout(
+    OCR_SPACE_ENDPOINT,
+    {
+      method: "POST",
+      body: ocrFormData,
+    },
+    25_000
+  );
+
+  if (!response.ok) {
+    throw new Error(`OCR.space API responded with status ${response.status}`);
+  }
+
+  const result = await response.json();
+
+  if (result.IsErroredOnProcessing) {
+    const errorMsg =
+      result.ErrorMessage?.join?.(", ") ||
+      result.ErrorMessage ||
+      "OCR.space failed to process document";
+    throw new Error(errorMsg);
+  }
+
+  let extractedText = "";
+  if (result.ParsedResults && Array.isArray(result.ParsedResults)) {
+    extractedText = result.ParsedResults.map(
+      (r: { ParsedText?: string; TextOverlay?: { Lines?: OcrLineBox[] } }) =>
+        reconstructOcrPageText(r)
+    ).join("\n\n");
+  }
+
+  if (!extractedText.trim()) {
+    const firstErr = result.ParsedResults?.[0]?.ErrorMessage || result.ErrorMessage?.join?.(", ");
+    if (firstErr) {
+      throw new Error(`OCR processing error: ${firstErr}`);
+    }
+  }
+
+  return extractedText;
+}
 
 interface OcrWordBox {
   WordText?: string;
@@ -275,8 +318,10 @@ export async function POST(req: NextRequest) {
       // If file is an image and OpenRouter vision model is available, attempt vision inference
       if (file.type && file.type.startsWith("image/") && hasOpenRouterParser) {
         try {
-          const { AiResumeParserService } = await import("@/lib/ai/services/aiResumeParserService");
-          const arrayBuffer = await file.arrayBuffer();
+          const [{ AiResumeParserService }, arrayBuffer] = await Promise.all([
+            import("@/lib/ai/services/aiResumeParserService"),
+            file.arrayBuffer(),
+          ]);
           const base64Data = Buffer.from(arrayBuffer).toString("base64");
           const visionResult = await AiResumeParserService.parseFromVisionImage(
             base64Data,
@@ -284,26 +329,27 @@ export async function POST(req: NextRequest) {
             file.name
           );
 
-          await ImportRepository.syncPersonalDetailsToProfile(userId, visionResult.stagedItems, {
-            overwriteExisting: false,
-          }).catch((err) => console.warn("Failed to auto-sync vision personal details:", err));
-
-          await db
-            .insert(auditEvents)
-            .values({
-              id: `audit_${crypto.randomUUID()}`,
-              userId,
-              action: "vision_resume_parsed",
-              resourceType: "resume_image",
-              metadataJson: {
-                itemCount: visionResult.stagedItems.length,
-                fileSize: processedFileSize,
-                userConsentGranted: true,
-                engine: visionResult.parserModel,
-                isVision: true,
-              },
-            })
-            .catch((err) => console.warn("Failed to record Vision audit event:", err));
+          await Promise.all([
+            ImportRepository.syncPersonalDetailsToProfile(userId, visionResult.stagedItems, {
+              overwriteExisting: false,
+            }).catch((err) => console.warn("Failed to auto-sync vision personal details:", err)),
+            db
+              .insert(auditEvents)
+              .values({
+                id: `audit_${crypto.randomUUID()}`,
+                userId,
+                action: "vision_resume_parsed",
+                resourceType: "resume_image",
+                metadataJson: {
+                  itemCount: visionResult.stagedItems.length,
+                  fileSize: processedFileSize,
+                  userConsentGranted: true,
+                  engine: visionResult.parserModel,
+                  isVision: true,
+                },
+              })
+              .catch((err) => console.warn("Failed to record Vision audit event:", err)),
+          ]);
 
           return apiSuccess({
             text: visionResult.structuredSections.map((s) => s.bullets.join("\n")).join("\n\n"),
@@ -340,38 +386,7 @@ export async function POST(req: NextRequest) {
         ocrFormData.append("filetype", "PDF");
       }
 
-      const response = await fetch(OCR_SPACE_ENDPOINT, {
-        method: "POST",
-        body: ocrFormData,
-      });
-
-      if (!response.ok) {
-        throw new Error(`OCR.space API responded with status ${response.status}`);
-      }
-
-      const result = await response.json();
-
-      if (result.IsErroredOnProcessing) {
-        const errorMsg =
-          result.ErrorMessage?.join?.(", ") ||
-          result.ErrorMessage ||
-          "OCR.space failed to process document";
-        throw new Error(errorMsg);
-      }
-
-      if (result.ParsedResults && Array.isArray(result.ParsedResults)) {
-        extractedText = result.ParsedResults.map(
-          (r: { ParsedText?: string; TextOverlay?: { Lines?: OcrLineBox[] } }) =>
-            reconstructOcrPageText(r)
-        ).join("\n\n");
-      }
-
-      if (!extractedText.trim()) {
-        const firstErr = result.ParsedResults?.[0]?.ErrorMessage || result.ErrorMessage?.join?.(", ");
-        if (firstErr) {
-          throw new Error(`OCR processing error: ${firstErr}`);
-        }
-      }
+      extractedText = await callOcrSpace(ocrFormData);
     } else {
       const body = await req.json();
       const { base64Image, url } = body;
@@ -434,38 +449,7 @@ export async function POST(req: NextRequest) {
       ocrFormData.append("OCREngine", "2");
       ocrFormData.append("base64Image", base64Image);
 
-      const response = await fetch(OCR_SPACE_ENDPOINT, {
-        method: "POST",
-        body: ocrFormData,
-      });
-
-      if (!response.ok) {
-        throw new Error(`OCR.space API responded with status ${response.status}`);
-      }
-
-      const result = await response.json();
-
-      if (result.IsErroredOnProcessing) {
-        const errorMsg =
-          result.ErrorMessage?.join?.(", ") ||
-          result.ErrorMessage ||
-          "OCR.space failed to process document";
-        throw new Error(errorMsg);
-      }
-
-      if (result.ParsedResults && Array.isArray(result.ParsedResults)) {
-        extractedText = result.ParsedResults.map(
-          (r: { ParsedText?: string; TextOverlay?: { Lines?: OcrLineBox[] } }) =>
-            reconstructOcrPageText(r)
-        ).join("\n\n");
-      }
-
-      if (!extractedText.trim()) {
-        const firstErr = result.ParsedResults?.[0]?.ErrorMessage || result.ErrorMessage?.join?.(", ");
-        if (firstErr) {
-          throw new Error(`OCR processing error: ${firstErr}`);
-        }
-      }
+      extractedText = await callOcrSpace(ocrFormData);
     }
 
     const cleanedText = extractedText.replace(/\r\n/g, "\n").trim();

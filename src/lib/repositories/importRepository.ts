@@ -10,6 +10,7 @@ import {
   bulletFacts,
   users,
 } from "../db/schema";
+import { normalizeExternalUrl } from "../export/linkUtils";
 import { and, eq, inArray } from "drizzle-orm";
 import { assertValidUserId } from "../db/tenant";
 import { safePostgresDate } from "../utils/dateUtils";
@@ -96,12 +97,11 @@ export class ImportRepository {
       .map((b) => b.replace(/^(?:link|github|linkedin|portfolio|website):\s*/i, "").trim())
       .filter(Boolean);
 
-    const normalizeHttp = (url: string) =>
-      /^https?:\/\//i.test(url) ? url : `https://${url.replace(/^\/+/, "")}`;
+    const normalizeHttp = (url: string, hint?: string) => normalizeExternalUrl(url, hint);
 
-    const githubLink = linkBullets.find((l) => /github\.com/i.test(l));
-    const linkedinLink = linkBullets.find((l) => /linkedin\.com/i.test(l));
-    const portfolioLink = linkBullets.find((l) => !/github\.com|linkedin\.com/i.test(l));
+    const githubLink = linkBullets.find((l) => /github\.com|^github[:\-\s]/i.test(l));
+    const linkedinLink = linkBullets.find((l) => /linkedin\.com|^linkedin[:\-\s]/i.test(l));
+    const portfolioLink = linkBullets.find((l) => !/github\.com|linkedin\.com|^github[:\-\s]|^linkedin[:\-\s]/i.test(l));
 
     const candidateFields: Record<string, string | undefined> = {
       displayName: data.organization?.trim() || undefined,
@@ -109,9 +109,9 @@ export class ImportRepository {
       phone: phoneBullet || undefined,
       location: data.location?.trim() || undefined,
       headline: (data.descriptionContext || headlineBullet || "").trim().slice(0, 160) || undefined,
-      githubUrl: githubLink ? normalizeHttp(githubLink).slice(0, 500) : undefined,
-      linkedinUrl: linkedinLink ? normalizeHttp(linkedinLink).slice(0, 500) : undefined,
-      portfolioUrl: portfolioLink ? normalizeHttp(portfolioLink).slice(0, 500) : undefined,
+      githubUrl: githubLink ? normalizeHttp(githubLink, "GitHub").slice(0, 500) || undefined : undefined,
+      linkedinUrl: linkedinLink ? normalizeHttp(linkedinLink, "LinkedIn").slice(0, 500) || undefined : undefined,
+      portfolioUrl: portfolioLink ? normalizeHttp(portfolioLink, "Portfolio").slice(0, 500) || undefined : undefined,
     };
 
     const nonEmptyKeys = Object.keys(candidateFields).filter((k) => Boolean(candidateFields[k]));
@@ -196,10 +196,22 @@ export class ImportRepository {
   static async getStagedItems(userId: string, batchId: string) {
     assertValidUserId(userId);
     return db
-      .select()
+      .select({
+        id: stagedItems.id,
+        userId: stagedItems.userId,
+        batchId: stagedItems.batchId,
+        entryType: stagedItems.entryType,
+        rawSnippet: stagedItems.rawSnippet,
+        parsedDataJson: stagedItems.parsedDataJson,
+        confidence: stagedItems.confidence,
+        status: stagedItems.status,
+        resolvedEntryId: stagedItems.resolvedEntryId,
+        createdAt: stagedItems.createdAt,
+      })
       .from(stagedItems)
       .where(and(eq(stagedItems.userId, userId), eq(stagedItems.batchId, batchId)))
-      .orderBy(stagedItems.createdAt);
+      .orderBy(stagedItems.createdAt)
+      .limit(250);
   }
 
   /**

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Upload, CheckCircle2, AlertTriangle, RefreshCw } from "lucide-react";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface FileUploadDropzoneProps {
   onParsedItemsReady: (sourceType: string, sourceLabel: string, items: any[]) => Promise<void>;
@@ -19,11 +20,15 @@ export function FileUploadDropzone({ onParsedItemsReady }: FileUploadDropzonePro
     setStatus(`Extracting text from ${file.name} via OCR service...`);
 
     try {
-      const consentRes = await fetch("/api/v1/ocr/consent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "grant" }),
-      });
+      const consentRes = await fetchWithTimeout(
+        "/api/v1/ocr/consent",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "grant" }),
+        },
+        15_000,
+      );
       if (!consentRes.ok) {
         const err = await consentRes.json().catch(() => ({}));
         throw new Error(err.error?.message || "Failed to record OCR processing consent.");
@@ -32,10 +37,14 @@ export function FileUploadDropzone({ onParsedItemsReady }: FileUploadDropzonePro
       const formData = new FormData();
       formData.append("file", file);
 
-      const ocrRes = await fetch("/api/v1/ocr", {
-        method: "POST",
-        body: formData,
-      });
+      const ocrRes = await fetchWithTimeout(
+        "/api/v1/ocr",
+        {
+          method: "POST",
+          body: formData,
+        },
+        60_000,
+      );
 
       if (!ocrRes.ok) {
         const err = await ocrRes.json().catch(() => ({}));

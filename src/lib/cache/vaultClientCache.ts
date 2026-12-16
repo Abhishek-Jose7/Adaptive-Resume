@@ -1,4 +1,5 @@
 import type { BankEntry, CompletenessReport } from "@/types/bank";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 export interface VaultCachedSnapshot {
   items: BankEntry[];
@@ -138,7 +139,7 @@ export async function fetchBankEntriesCached(options?: {
     return inflightBankRequest;
   }
 
-  inflightBankRequest = fetch("/api/v1/bank/entries?limit=100", { cache: "no-store" })
+  inflightBankRequest = fetchWithTimeout("/api/v1/bank/entries?limit=100", { cache: "no-store" }, 20_000)
     .then(async (res) => {
       if (!res.ok) {
         throw new Error("Failed to load Career Vault entries");
@@ -167,7 +168,7 @@ export function setCachedResumesList<T = unknown>(list: T[]): void {
   writeTimedCache(RESUMES_STORAGE_KEY, list);
 }
 
-const CLIENT_CACHE_FRESH_WINDOW_MS = 12_000;
+const CLIENT_CACHE_FRESH_WINDOW_MS = 45_000;
 const CLIENT_CACHE_SCOPE_KEY = "ar_client_cache_scope_v1";
 
 const EXTRA_STORAGE_KEYS = {
@@ -177,7 +178,10 @@ const EXTRA_STORAGE_KEYS = {
   applications: "ar_applications_cache_v1",
   coverLetters: "ar_cover_letters_cache_v1",
   usageLimits: "ar_usage_limits_cache_v1",
+  interviewChat: "ar_interview_chat_cache_v1",
 } as const;
+
+const RESUME_DETAIL_PREFIX = "ar_resume_detail_v1:";
 
 type TimedCacheEnvelope<T> = {
   data: T;
@@ -244,8 +248,12 @@ function isFreshEnvelope(envelope: TimedCacheEnvelope<unknown> | null, freshMs =
 async function fetchTimedResource<T>(
   storageKey: string,
   fetcher: () => Promise<T>,
-  options?: { forceRefresh?: boolean; freshMs?: number },
+  options?: { forceRefresh?: boolean; freshMs?: number; signal?: AbortSignal },
 ): Promise<T> {
+  if (options?.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+
   const cached = readTimedCache<T>(storageKey);
   if (!options?.forceRefresh && isFreshEnvelope(cached, options?.freshMs)) {
     return cached!.data;
@@ -292,6 +300,24 @@ export function invalidateAllResourceCaches(): void {
   invalidateApplicationsCache();
   invalidateCoverLettersCache();
   invalidateUsageLimitsCache();
+  invalidateKey(EXTRA_STORAGE_KEYS.interviewChat);
+  for (const key of Array.from(memoryCache.keys())) {
+    if (key.startsWith(RESUME_DETAIL_PREFIX)) {
+      memoryCache.delete(key);
+    }
+  }
+  if (typeof window !== "undefined") {
+    try {
+      for (let i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
+        const k = window.sessionStorage.key(i);
+        if (k && k.startsWith(RESUME_DETAIL_PREFIX)) {
+          window.sessionStorage.removeItem(k);
+        }
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }
 }
 
 export function getCachedResumesListTimed<T = unknown>(): TimedCacheEnvelope<T[]> | null {
@@ -302,11 +328,14 @@ export function invalidateResumesCache(): void {
   invalidateKey(RESUMES_STORAGE_KEY);
 }
 
-export async function fetchResumesCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+export async function fetchResumesCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T[]> {
   return fetchTimedResource<T[]>(
     RESUMES_STORAGE_KEY,
     async () => {
-      const res = await fetch("/api/v1/resumes", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/resumes", { cache: "no-store" }, 20_000);
       if (!res.ok) throw new Error("Failed to load resumes");
       const json = await res.json();
       const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : json?.items || [];
@@ -324,11 +353,14 @@ export function invalidateJobsCache(): void {
   invalidateKey(EXTRA_STORAGE_KEYS.jobsSummary);
 }
 
-export async function fetchJobsSummaryCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+export async function fetchJobsSummaryCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T[]> {
   return fetchTimedResource<T[]>(
     EXTRA_STORAGE_KEYS.jobsSummary,
     async () => {
-      const res = await fetch("/api/v1/jobs?view=summary", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/jobs?view=summary", { cache: "no-store" }, 20_000);
       if (!res.ok) throw new Error("Failed to load jobs");
       const json = await res.json();
       const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
@@ -350,11 +382,14 @@ export function invalidateMeCache(): void {
   invalidateKey(EXTRA_STORAGE_KEYS.meProfile);
 }
 
-export async function fetchMeCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T> {
+export async function fetchMeCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T> {
   return fetchTimedResource<T>(
     EXTRA_STORAGE_KEYS.meProfile,
     async () => {
-      const res = await fetch("/api/v1/me", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/me", { cache: "no-store" }, 15_000);
       if (!res.ok) throw new Error("Failed to load profile");
       return (await res.json()) as T;
     },
@@ -374,11 +409,14 @@ export function invalidateSettingsCache(): void {
   invalidateKey(EXTRA_STORAGE_KEYS.settings);
 }
 
-export async function fetchSettingsCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T> {
+export async function fetchSettingsCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T> {
   return fetchTimedResource<T>(
     EXTRA_STORAGE_KEYS.settings,
     async () => {
-      const res = await fetch("/api/v1/settings", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/settings", { cache: "no-store" }, 15_000);
       if (!res.ok) throw new Error("Failed to load settings");
       return (await res.json()) as T;
     },
@@ -394,11 +432,14 @@ export function invalidateApplicationsCache(): void {
   invalidateKey(EXTRA_STORAGE_KEYS.applications);
 }
 
-export async function fetchApplicationsCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+export async function fetchApplicationsCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T[]> {
   return fetchTimedResource<T[]>(
     EXTRA_STORAGE_KEYS.applications,
     async () => {
-      const res = await fetch("/api/v1/applications", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/applications", { cache: "no-store" }, 20_000);
       if (!res.ok) throw new Error("Failed to load applications");
       const json = await res.json();
       const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
@@ -416,11 +457,14 @@ export function invalidateCoverLettersCache(): void {
   invalidateKey(EXTRA_STORAGE_KEYS.coverLetters);
 }
 
-export async function fetchCoverLettersCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T[]> {
+export async function fetchCoverLettersCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T[]> {
   return fetchTimedResource<T[]>(
     EXTRA_STORAGE_KEYS.coverLetters,
     async () => {
-      const res = await fetch("/api/v1/cover-letters", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/cover-letters", { cache: "no-store" }, 20_000);
       if (!res.ok) throw new Error("Failed to load cover letters");
       const json = await res.json();
       const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
@@ -438,13 +482,73 @@ export function invalidateUsageLimitsCache(): void {
   invalidateKey(EXTRA_STORAGE_KEYS.usageLimits);
 }
 
-export async function fetchUsageLimitsCached<T = unknown>(options?: { forceRefresh?: boolean }): Promise<T> {
+export async function fetchUsageLimitsCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T> {
   return fetchTimedResource<T>(
     EXTRA_STORAGE_KEYS.usageLimits,
     async () => {
-      const res = await fetch("/api/v1/usage/limits", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/v1/usage/limits", { cache: "no-store" }, 15_000);
       if (!res.ok) throw new Error("Failed to load usage limits");
       return (await res.json()) as T;
+    },
+    options,
+  );
+}
+
+export function getCachedResumeDetail<T = unknown>(resumeId: string): T | null {
+  if (!resumeId) return null;
+  return readTimedCache<T>(`${RESUME_DETAIL_PREFIX}${resumeId}`)?.data ?? null;
+}
+
+export function seedResumeDetailCache<T = unknown>(resumeId: string, data: T): void {
+  if (!resumeId) return;
+  writeTimedCache(`${RESUME_DETAIL_PREFIX}${resumeId}`, data);
+}
+
+export function invalidateResumeDetailCache(resumeId?: string): void {
+  if (!resumeId) return;
+  invalidateKey(`${RESUME_DETAIL_PREFIX}${resumeId}`);
+}
+
+export async function fetchResumeDetailCached<T = unknown>(
+  resumeId: string,
+  options?: { forceRefresh?: boolean; includeEditor?: boolean; signal?: AbortSignal }
+): Promise<T> {
+  const storageKey = `${RESUME_DETAIL_PREFIX}${resumeId}`;
+  return fetchTimedResource<T>(
+    storageKey,
+    async () => {
+      const suffix = options?.includeEditor !== false ? "?include=editor" : "";
+      const res = await fetchWithTimeout(`/api/v1/resumes/${resumeId}${suffix}`, { cache: "no-store" }, 20_000);
+      if (!res.ok) throw new Error("Failed to load resume");
+      const json = await res.json();
+      return (json.data || json) as T;
+    },
+    options,
+  );
+}
+
+export function getCachedInterviewChat<T = unknown>(): T | null {
+  return readTimedCache<T>(EXTRA_STORAGE_KEYS.interviewChat)?.data ?? null;
+}
+
+export function invalidateInterviewChatCache(): void {
+  invalidateKey(EXTRA_STORAGE_KEYS.interviewChat);
+}
+
+export async function fetchInterviewChatCached<T = unknown>(options?: {
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<T> {
+  return fetchTimedResource<T>(
+    EXTRA_STORAGE_KEYS.interviewChat,
+    async () => {
+      const res = await fetchWithTimeout("/api/v1/interview-chat", { cache: "no-store" }, 20_000);
+      if (!res.ok) throw new Error("Failed to load skills interview chat");
+      const json = await res.json();
+      return (json?.data || json) as T;
     },
     options,
   );
@@ -510,40 +614,48 @@ export async function addSkillsToVault(
 
     const bulletText = toInsert.join(", ");
     if (existingGroup) {
-      const res = await fetch(`/api/v1/bank/entries/${existingGroup.id}/bullets`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: bulletText,
-          visibility: "resume",
-          verificationStatus: "user_verified",
-          usagePolicy: "eligible",
-          sortOrder: existingGroup.bullets?.length ?? 0,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/bank/entries/${existingGroup.id}/bullets`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: bulletText,
+            visibility: "resume",
+            verificationStatus: "user_verified",
+            usagePolicy: "eligible",
+            sortOrder: existingGroup.bullets?.length ?? 0,
+          }),
+        },
+        15_000,
+      );
       if (!res.ok) {
         throw new Error(`Could not add ${toInsert[0]} to ${bucket.title}`);
       }
     } else {
-      const res = await fetch("/api/v1/bank/entries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entryType: "skill_group",
-          title: bucket.title,
-          visibility: "resume",
-          verificationStatus: "user_verified",
-          bullets: [
-            {
-              text: bulletText,
-              visibility: "resume",
-              verificationStatus: "user_verified",
-              usagePolicy: "eligible",
-              sortOrder: 0,
-            },
-          ],
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/bank/entries",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entryType: "skill_group",
+            title: bucket.title,
+            visibility: "resume",
+            verificationStatus: "user_verified",
+            bullets: [
+              {
+                text: bulletText,
+                visibility: "resume",
+                verificationStatus: "user_verified",
+                usagePolicy: "eligible",
+                sortOrder: 0,
+              },
+            ],
+          }),
+        },
+        15_000,
+      );
       if (!res.ok) {
         throw new Error(`Could not create skill group ${bucket.title}`);
       }

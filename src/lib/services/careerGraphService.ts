@@ -8,6 +8,34 @@ import {
 import { eq, and, isNull } from "drizzle-orm";
 import { CareerGraphEdge, CareerGraphRelationType } from "@/types/bank";
 import { classifySkillGroupName } from "@/lib/services/portfolioSkillGrouping";
+import {
+  ACHIEVEMENT_BULLET_COLUMNS,
+  BANK_ENTRY_COLUMNS,
+  fetchActiveBankEntries,
+  fetchActiveBullets,
+  fetchUserBulletFacts,
+} from "@/lib/db/projections";
+
+const CAREER_GRAPH_EDGE_COLUMNS = {
+  id: careerGraphEdges.id,
+  userId: careerGraphEdges.userId,
+  sourceType: careerGraphEdges.sourceType,
+  sourceId: careerGraphEdges.sourceId,
+  targetType: careerGraphEdges.targetType,
+  targetId: careerGraphEdges.targetId,
+  relationshipType: careerGraphEdges.relationshipType,
+  weight: careerGraphEdges.weight,
+  metadataJson: careerGraphEdges.metadataJson,
+  createdAt: careerGraphEdges.createdAt,
+};
+
+function fetchCareerGraphEdges(userId: string, limit = 2000) {
+  return db
+    .select(CAREER_GRAPH_EDGE_COLUMNS)
+    .from(careerGraphEdges)
+    .where(eq(careerGraphEdges.userId, userId))
+    .limit(limit);
+}
 
 export interface GraphNode {
   id: string;
@@ -78,22 +106,10 @@ export class CareerGraphService {
    */
   static async syncBankToGraph(userId: string): Promise<number> {
     const [entries, bullets, facts, existingEdges] = await Promise.all([
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-      db
-        .select()
-        .from(bulletFacts)
-        .where(eq(bulletFacts.userId, userId)),
-      db
-        .select()
-        .from(careerGraphEdges)
-        .where(eq(careerGraphEdges.userId, userId)),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
+      fetchCareerGraphEdges(userId),
     ]);
 
     const existingPairKeys = new Set(
@@ -266,22 +282,10 @@ export class CareerGraphService {
     const syncedFromEvidence = await this.syncBankToGraph(userId);
 
     const [entries, bullets, facts, edges] = await Promise.all([
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-      db
-        .select()
-        .from(bulletFacts)
-        .where(eq(bulletFacts.userId, userId)),
-      db
-        .select()
-        .from(careerGraphEdges)
-        .where(eq(careerGraphEdges.userId, userId)),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
+      fetchCareerGraphEdges(userId),
     ]);
 
     const connectedNodeIds = new Set<string>();
@@ -362,7 +366,7 @@ export class CareerGraphService {
             sortOrder: existingGroups.length,
             rowVersion: 1,
           })
-          .returning();
+          .returning(BANK_ENTRY_COLUMNS);
         group = insertedGroup;
         existingGroups.push(group);
         groupByCategoryLower.set(targetKey, group);
@@ -388,7 +392,7 @@ export class CareerGraphService {
             usagePolicy: "eligible",
             rowVersion: 1,
           })
-          .returning();
+          .returning(ACHIEVEMENT_BULLET_COLUMNS);
         groupBullets.push(insertedBullet);
         bulletsByEntry.set(group.id, groupBullets);
       }
@@ -435,22 +439,10 @@ export class CareerGraphService {
    */
   static async getGraph(userId: string): Promise<CareerGraphViewData> {
     const [edges, entries, bullets, facts] = await Promise.all([
-      db
-        .select()
-        .from(careerGraphEdges)
-        .where(eq(careerGraphEdges.userId, userId)),
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-      db
-        .select()
-        .from(bulletFacts)
-        .where(eq(bulletFacts.userId, userId)),
+      fetchCareerGraphEdges(userId),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
     ]);
 
     const nodesMap = new Map<string, GraphNode>();

@@ -94,12 +94,18 @@ export default function PublicUserProfilePage({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+
     const query = new URLSearchParams();
     if (isPreview) query.set("preview", "1");
     if (themeQuery) query.set("theme", themeQuery);
     const qs = query.toString();
 
-    fetch(`/api/v1/public/u/${username}${qs ? `?${qs}` : ""}`)
+    fetch(`/api/v1/public/u/${username}${qs ? `?${qs}` : ""}`, {
+      signal: controller.signal,
+    })
       .then((res) => {
         if (!res.ok) {
           throw new Error("This profile does not exist or has not published public records.");
@@ -107,14 +113,27 @@ export default function PublicUserProfilePage({
         return res.json();
       })
       .then((res) => {
-        setData(res?.data ?? res);
+        if (!cancelled) {
+          setData(res?.data ?? res);
+        }
       })
       .catch((err) => {
-        setError(err.message);
+        if (!cancelled && (err as Error)?.name !== "AbortError") {
+          setError(err.message);
+        }
       })
       .finally(() => {
-        setLoading(false);
+        window.clearTimeout(timeoutId);
+        if (!cancelled) {
+          setLoading(false);
+        }
       });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [username, isPreview, themeQuery]);
 
   if (loading) {

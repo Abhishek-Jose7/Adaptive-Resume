@@ -10,7 +10,24 @@ export class VersionService {
    */
   static async listVersions(userId: string, resumeDocumentId: string) {
     return await db
-      .select()
+      .select({
+        id: resumeVersions.id,
+        userId: resumeVersions.userId,
+        resumeDocumentId: resumeVersions.resumeDocumentId,
+        parentVersionId: resumeVersions.parentVersionId,
+        versionNumber: resumeVersions.versionNumber,
+        versionKind: resumeVersions.versionKind,
+        contentHash: resumeVersions.contentHash,
+        templateId: resumeVersions.templateId,
+        templateVersion: resumeVersions.templateVersion,
+        pageSize: resumeVersions.pageSize,
+        targetPages: resumeVersions.targetPages,
+        rowVersion: resumeVersions.rowVersion,
+        createdBy: resumeVersions.createdBy,
+        createdAt: resumeVersions.createdAt,
+        finalizedAt: resumeVersions.finalizedAt,
+        immutableAt: resumeVersions.immutableAt,
+      })
       .from(resumeVersions)
       .where(
         and(
@@ -18,7 +35,8 @@ export class VersionService {
           eq(resumeVersions.resumeDocumentId, resumeDocumentId)
         )
       )
-      .orderBy(desc(resumeVersions.versionNumber));
+      .orderBy(desc(resumeVersions.versionNumber))
+      .limit(100);
   }
 
   /**
@@ -27,7 +45,26 @@ export class VersionService {
    */
   static async finalizeVersion(userId: string, versionId: string) {
     const versions = await db
-      .select()
+      .select({
+        id: resumeVersions.id,
+        userId: resumeVersions.userId,
+        resumeDocumentId: resumeVersions.resumeDocumentId,
+        parentVersionId: resumeVersions.parentVersionId,
+        versionNumber: resumeVersions.versionNumber,
+        versionKind: resumeVersions.versionKind,
+        resumeDocJson: resumeVersions.resumeDocJson,
+        contentHash: resumeVersions.contentHash,
+        templateId: resumeVersions.templateId,
+        templateVersion: resumeVersions.templateVersion,
+        themeJson: resumeVersions.themeJson,
+        pageSize: resumeVersions.pageSize,
+        targetPages: resumeVersions.targetPages,
+        rowVersion: resumeVersions.rowVersion,
+        createdBy: resumeVersions.createdBy,
+        createdAt: resumeVersions.createdAt,
+        finalizedAt: resumeVersions.finalizedAt,
+        immutableAt: resumeVersions.immutableAt,
+      })
       .from(resumeVersions)
       .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.id, versionId)))
       .limit(1);
@@ -65,7 +102,16 @@ export class VersionService {
    */
   static async restoreVersion(userId: string, versionId: string) {
     const versions = await db
-      .select()
+      .select({
+        id: resumeVersions.id,
+        resumeDocumentId: resumeVersions.resumeDocumentId,
+        resumeDocJson: resumeVersions.resumeDocJson,
+        templateId: resumeVersions.templateId,
+        templateVersion: resumeVersions.templateVersion,
+        themeJson: resumeVersions.themeJson,
+        pageSize: resumeVersions.pageSize,
+        targetPages: resumeVersions.targetPages,
+      })
       .from(resumeVersions)
       .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.id, versionId)))
       .limit(1);
@@ -96,7 +142,8 @@ export class VersionService {
             eq(resumeVersions.userId, userId),
             eq(resumeVersions.resumeDocumentId, resumeDocumentId)
           )
-        );
+        )
+        .limit(1);
       const newVersionNumber = Number(maxRow?.maxNum ?? 0) + 1;
 
       const [inserted] = await tx

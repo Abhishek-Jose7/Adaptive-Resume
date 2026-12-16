@@ -17,6 +17,9 @@ import { DocxGenerator } from "../export/docxGenerator";
 import { buildResumeExportFilename } from "../export/pdfGenerator";
 import { UsageLimitService } from "./usageLimitService";
 import { SettingsService } from "./settingsService";
+import { VersionService } from "./versionService";
+import { mergeMissingUserLinksIntoDoc, type UserProfileLinkSeed } from "../export/linkUtils";
+import { type ExportLinkMode } from "../export/linkUtils";
 import { BulletRetriever } from "../tailoring/bulletRetriever";
 import {
   adaptSummaryForRole,
@@ -33,6 +36,7 @@ import { compareReverseChronological, sortResumeDocChronologically } from "../ut
 import { budgetResumeForOnePageA4 } from "../editor/onePageA4Budgeter";
 import { JDAnalysis } from "@/types/job";
 import { BankEntry, AchievementBullet } from "@/types/bank";
+import { BANK_ENTRY_COLUMNS, ACHIEVEMENT_BULLET_COLUMNS } from "../db/projections";
 
 export class ResumeService {
   /**
@@ -52,35 +56,97 @@ export class ResumeService {
       })
       .from(resumeDocuments)
       .where(eq(resumeDocuments.userId, userId))
-      .orderBy(desc(resumeDocuments.updatedAt));
+      .orderBy(desc(resumeDocuments.updatedAt))
+      .limit(100);
   }
 
   /**
-   * Retrieves a resume document along with its latest working version
+   * Retrieves a resume document along with its latest working version,
+   * hydrating normalized profile/account links onto existing drafted resumes.
    */
-  static async getResume(userId: string, resumeId: string) {
-    const [docs, versions] = await Promise.all([
+  static async getResume(
+    userId: string,
+    resumeId: string,
+    options?: { includeVersions?: boolean }
+  ) {
+    const [docs, versions, userRows, versionHistory] = await Promise.all([
       db
-        .select()
+        .select({
+          id: resumeDocuments.id,
+          userId: resumeDocuments.userId,
+          title: resumeDocuments.title,
+          baseResumeId: resumeDocuments.baseResumeId,
+          jobId: resumeDocuments.jobId,
+          rowVersion: resumeDocuments.rowVersion,
+          createdAt: resumeDocuments.createdAt,
+          updatedAt: resumeDocuments.updatedAt,
+        })
         .from(resumeDocuments)
         .where(and(eq(resumeDocuments.userId, userId), eq(resumeDocuments.id, resumeId)))
         .limit(1),
       db
-        .select()
+        .select({
+          id: resumeVersions.id,
+          userId: resumeVersions.userId,
+          resumeDocumentId: resumeVersions.resumeDocumentId,
+          parentVersionId: resumeVersions.parentVersionId,
+          versionNumber: resumeVersions.versionNumber,
+          versionKind: resumeVersions.versionKind,
+          resumeDocJson: resumeVersions.resumeDocJson,
+          contentHash: resumeVersions.contentHash,
+          templateId: resumeVersions.templateId,
+          templateVersion: resumeVersions.templateVersion,
+          themeJson: resumeVersions.themeJson,
+          pageSize: resumeVersions.pageSize,
+          targetPages: resumeVersions.targetPages,
+          rowVersion: resumeVersions.rowVersion,
+          createdBy: resumeVersions.createdBy,
+          createdAt: resumeVersions.createdAt,
+          finalizedAt: resumeVersions.finalizedAt,
+          immutableAt: resumeVersions.immutableAt,
+        })
         .from(resumeVersions)
         .where(and(eq(resumeVersions.userId, userId), eq(resumeVersions.resumeDocumentId, resumeId)))
         .orderBy(desc(resumeVersions.versionNumber))
         .limit(1),
+      db
+        .select({
+          displayName: users.displayName,
+          email: users.email,
+          contactEmail: users.contactEmail,
+          phone: users.phone,
+          location: users.location,
+          headline: users.headline,
+          githubUrl: users.githubUrl,
+          linkedinUrl: users.linkedinUrl,
+          portfolioUrl: users.portfolioUrl,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1),
+      options?.includeVersions ? VersionService.listVersions(userId, resumeId) : Promise.resolve(undefined),
     ]);
 
     if (docs.length === 0) return null;
 
     const doc = docs[0];
-    const latestVersion = versions.length > 0 ? versions[0] : null;
+    const userProfile: UserProfileLinkSeed | null = userRows[0] || null;
+    const rawLatestVersion = versions.length > 0 ? versions[0] : null;
+    const latestVersion = rawLatestVersion
+      ? {
+          ...rawLatestVersion,
+          resumeDocJson: mergeMissingUserLinksIntoDoc(
+            rawLatestVersion.resumeDocJson as unknown as ResumeDoc,
+            userProfile
+          ) as unknown as typeof rawLatestVersion.resumeDocJson,
+        }
+      : null;
 
     return {
       document: doc,
       latestVersion,
+      ...(userProfile ? { userProfile } : {}),
+      ...(versionHistory ? { versions: versionHistory } : {}),
     };
   }
 
@@ -107,7 +173,7 @@ export class ResumeService {
         .limit(1),
       jobId
         ? db
-          .select()
+          .select({ analysisJson: jdAnalyses.analysisJson })
           .from(jdAnalyses)
           .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
           .orderBy(desc(jdAnalyses.createdAt))
@@ -129,14 +195,16 @@ export class ResumeService {
           .limit(1)
         : Promise.resolve([]),
       db
-        .select()
+        .select(BANK_ENTRY_COLUMNS)
         .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
+        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt)))
+        .limit(250),
       db
-        .select()
+        .select(ACHIEVEMENT_BULLET_COLUMNS)
         .from(achievementBullets)
         .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt)))
-        .orderBy(asc(achievementBullets.sortOrder), asc(achievementBullets.id)),
+        .orderBy(asc(achievementBullets.sortOrder), asc(achievementBullets.id))
+        .limit(1500),
     ]);
 
     if (entriesRaw.length === 0) return {};
@@ -376,7 +444,7 @@ export class ResumeService {
   ) {
     const docId = `res_${crypto.randomUUID()}`;
     const versionId = `ver_${crypto.randomUUID()}`;
-    const [userDefaults, resolvedDocSeed, jdRows] = await Promise.all([
+    const [userDefaults, resolvedDocSeed, jdRows, userProfileRows] = await Promise.all([
       SettingsService.getUserSettings(userId),
       initialDoc
         ? Promise.resolve(initialDoc)
@@ -385,12 +453,27 @@ export class ResumeService {
           : Promise.resolve(undefined),
       jobId
         ? db
-          .select()
+          .select({ analysisJson: jdAnalyses.analysisJson })
           .from(jdAnalyses)
           .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
           .orderBy(desc(jdAnalyses.createdAt))
           .limit(1)
         : Promise.resolve([]),
+      db
+        .select({
+          displayName: users.displayName,
+          email: users.email,
+          contactEmail: users.contactEmail,
+          phone: users.phone,
+          location: users.location,
+          headline: users.headline,
+          githubUrl: users.githubUrl,
+          linkedinUrl: users.linkedinUrl,
+          portfolioUrl: users.portfolioUrl,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1),
     ]);
     const jdAnalysis = jdRows[0]?.analysisJson as unknown as JDAnalysis | undefined;
     const jdKeywords = jdAnalysis
@@ -410,8 +493,9 @@ export class ResumeService {
     const resolvedTemplateId = resolvedDocSeed?.template?.id || (jobId ? "dense-single-page" : userDefaults.defaultTemplateId) || "classic-ats";
     const resolvedPageSize = resolvedDocSeed?.page?.size || userDefaults.defaultPageSize || "A4";
 
-    const canonicalDoc: ResumeDoc = budgetResumeForOnePageA4(
-      sortResumeDocChronologically({
+    const seedUserProfile: UserProfileLinkSeed | null = userProfileRows[0] || null;
+    const rawHydratedDoc = mergeMissingUserLinksIntoDoc(
+      {
         schemaVersion: 1,
         documentId: docId,
         versionId,
@@ -454,7 +538,12 @@ export class ResumeService {
         projects: resolvedDocSeed?.projects || [],
         certifications: resolvedDocSeed?.certifications || [],
         awards: resolvedDocSeed?.awards || [],
-      }),
+      },
+      seedUserProfile
+    );
+
+    const canonicalDoc: ResumeDoc = budgetResumeForOnePageA4(
+      sortResumeDocChronologically(rawHydratedDoc),
       { jdKeywords }
     );
 
@@ -560,7 +649,11 @@ export class ResumeService {
 
     if (!updatedVersion) {
       const check = await db
-        .select()
+        .select({
+          immutableAt: resumeVersions.immutableAt,
+          versionKind: resumeVersions.versionKind,
+          rowVersion: resumeVersions.rowVersion,
+        })
         .from(resumeVersions)
         .where(and(eq(resumeVersions.id, currentVersion.id), eq(resumeVersions.userId, userId)))
         .limit(1);
@@ -595,7 +688,8 @@ export class ResumeService {
 
   static async exportPlainTextWithFilename(
     userId: string,
-    resumeId: string
+    resumeId: string,
+    mode: ExportLinkMode = "send"
   ): Promise<{ text: string; filename: string }> {
     const quota = await UsageLimitService.checkAndConsumeExportQuota(userId);
     if (!quota.allowed) {
@@ -607,7 +701,7 @@ export class ResumeService {
       if (!resume || !resume.latestVersion) throw new Error("Resume not found");
 
       const doc = resume.latestVersion.resumeDocJson as unknown as ResumeDoc;
-      const text = PlainTextSerializer.serialize(doc);
+      const text = PlainTextSerializer.serialize(doc, { mode });
       const filename = buildResumeExportFilename(doc, "txt", { resumeTitle: resume.document?.title });
       return { text, filename };
     } catch (err) {
@@ -619,14 +713,15 @@ export class ResumeService {
   /**
    * Generates DOCX blob for export with atomic quota checks and tracking
    */
-  static async exportDocx(userId: string, resumeId: string): Promise<Blob> {
-    const { blob } = await this.exportDocxWithFilename(userId, resumeId);
+  static async exportDocx(userId: string, resumeId: string, mode: ExportLinkMode = "send"): Promise<Blob> {
+    const { blob } = await this.exportDocxWithFilename(userId, resumeId, mode);
     return blob;
   }
 
   static async exportDocxWithFilename(
     userId: string,
-    resumeId: string
+    resumeId: string,
+    mode: ExportLinkMode = "send"
   ): Promise<{ blob: Blob; filename: string }> {
     const quota = await UsageLimitService.checkAndConsumeExportQuota(userId);
     if (!quota.allowed) {
@@ -638,7 +733,7 @@ export class ResumeService {
       if (!resume || !resume.latestVersion) throw new Error("Resume not found");
 
       const doc = resume.latestVersion.resumeDocJson as unknown as ResumeDoc;
-      const blob = await DocxGenerator.generateDocxBlob(doc);
+      const blob = await DocxGenerator.generateDocxBlob(doc, { mode });
       const filename = buildResumeExportFilename(doc, "docx", { resumeTitle: resume.document?.title });
       return { blob, filename };
     } catch (err) {

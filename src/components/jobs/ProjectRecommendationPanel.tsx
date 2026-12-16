@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ProjectRecommendation } from "@/types/job";
 import { ProjectMaturityLevel } from "@/types/bank";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface ProjectRecommendationPanelProps {
   jobId: string;
@@ -41,12 +42,19 @@ export function ProjectRecommendationPanel({
   const [editProductionReady, setEditProductionReady] = useState(false);
   const [savingMetadata, setSavingMetadata] = useState(false);
 
-  const fetchRecommendations = useCallback(async () => {
+  const requestProjectRecommendations = useCallback(
+    async (init?: RequestInit) =>
+      fetchWithTimeout(`/api/v1/jobs/${jobId}/project-recommendations`, init, 20_000),
+    [jobId],
+  );
+
+  const fetchRecommendations = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}/project-recommendations`);
-      if (res.ok) {
+      const res = await requestProjectRecommendations({ signal });
+      if (res.ok && !signal?.aborted) {
         const data = await res.json();
+        if (signal?.aborted) return;
         const items: ProjectRecommendation[] = Array.isArray(data) ? data : data.items || [];
         setRecommendations(items);
         // Only reflect explicitly pre-selected projects; never force-select unapproved projects
@@ -63,16 +71,21 @@ export function ProjectRecommendationPanel({
         }
       }
     } catch (err) {
-      console.error(err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error(err);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [jobId, onSelectedProjectsChange]);
+  }, [requestProjectRecommendations, onSelectedProjectsChange]);
 
   useEffect(() => {
-    if (jobId) {
-      fetchRecommendations();
-    }
+    if (!jobId) return;
+    const controller = new AbortController();
+    void fetchRecommendations(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [jobId, fetchRecommendations]);
 
   const toggleSelect = (id: string) => {
@@ -102,7 +115,7 @@ export function ProjectRecommendationPanel({
     if (!editingMetadataEntryId) return;
     setSavingMetadata(true);
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}/project-recommendations`, {
+      const res = await requestProjectRecommendations({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -164,7 +177,7 @@ export function ProjectRecommendationPanel({
         </div>
 
         <button
-          onClick={fetchRecommendations}
+          onClick={() => void fetchRecommendations()}
           disabled={loading}
           className="p-1.5 text-graphite hover:text-ink rounded-lg hover:bg-paper-deep transition-colors self-start sm:self-auto"
           title="Refresh recommendations"

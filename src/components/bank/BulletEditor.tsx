@@ -5,6 +5,7 @@ import { AchievementBullet, BankEntry } from "@/types/bank";
 import { FactBadge } from "./FactBadge";
 import { Trash2, Edit2, ShieldAlert, Sparkles, Wand2, Check, X, ArrowUp, ArrowDown } from "lucide-react";
 import { getBulletSuggestions } from "@/lib/services/vaultSuggestionService";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface BulletEditorProps {
   bullet: AchievementBullet;
@@ -65,11 +66,15 @@ export function BulletEditor({
     setRewriteLoading(true);
     setRewriteError(null);
     try {
-      const res = await fetch(`/api/v1/bank/bullets/${bullet.id}/rewrite`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/bank/bullets/${bullet.id}/rewrite`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+        45_000,
+      );
       const json = await res.json();
       const payload = json?.data ?? json;
       if (!res.ok || !payload?.rewrittenText) {

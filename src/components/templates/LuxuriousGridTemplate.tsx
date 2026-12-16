@@ -5,6 +5,7 @@ import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDateRange, formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
 import { getPageDimensions } from "@/lib/editor/autoFitLadder";
+import { TemplateProfileLink, TemplateProjectUrl } from "./TemplateLinkText";
 
 export function LuxuriousGridTemplate({
   doc,
@@ -14,6 +15,7 @@ export function LuxuriousGridTemplate({
   marginInches = 0.55,
   onElementClick,
   readOnly = false,
+  linkDisplayMode = "send",
 }: TemplateProps) {
   const { pageWidthPx } = getPageDimensions(doc);
   const handleClick = (section: string, id?: string) => {
@@ -64,15 +66,13 @@ export function LuxuriousGridTemplate({
         {doc.profile.links && doc.profile.links.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-3 text-[#10241c] font-semibold mt-1 pt-1 border-t border-[#becbbf]/40" style={{ fontSize: "0.88em" }}>
             {doc.profile.links.map((link, idx) => (
-              <a
+              <TemplateProfileLink
                 key={idx}
-                href={link.url}
-                target="_blank"
-                rel="noreferrer"
+                link={link}
+                mode={linkDisplayMode}
                 className="hover:underline flex items-center gap-1"
-              >
-                {link.label || link.url}
-              </a>
+                printClassName="text-gray-700 flex items-center gap-1"
+              />
             ))}
           </div>
         )}
@@ -268,15 +268,13 @@ export function LuxuriousGridTemplate({
                         {proj.role && <span className="font-bold text-[#10241c]"> ({proj.role})</span>}
                       </span>
                       {proj.url && (
-                        <a
-                          href={proj.url}
-                          target="_blank"
-                          rel="noreferrer"
+                        <TemplateProjectUrl
+                          url={proj.url}
+                          mode={linkDisplayMode}
                           className="font-medium text-[#10241c] hover:underline shrink-0 ml-2"
+                          printClassName="font-medium text-gray-600 shrink-0 ml-2"
                           style={{ fontSize: "0.88em" }}
-                        >
-                          {proj.url}
-                        </a>
+                        />
                       )}
                     </div>
                     {proj.description && (

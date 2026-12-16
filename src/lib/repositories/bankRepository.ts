@@ -8,6 +8,11 @@ import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { assertValidUserId, tenantActiveFilter, tenantFilter } from "../db/tenant";
 import { BankEntry, AchievementBullet, BulletFact, EntryType } from "../../types/bank";
 import { safePostgresDate } from "../utils/dateUtils";
+import {
+  BANK_ENTRY_COLUMNS,
+  ACHIEVEMENT_BULLET_COLUMNS,
+  BULLET_FACT_COLUMNS,
+} from "../db/projections";
 
 export interface BankListOptions {
   entryType?: EntryType;
@@ -64,7 +69,7 @@ export class BankRepository {
 
     // 1. Fetch entries page (1 bounded query)
     const rawEntries = await db
-      .select()
+      .select(BANK_ENTRY_COLUMNS)
       .from(bankEntries)
       .where(and(...conditions))
       .orderBy(desc(bankEntries.updatedAt), desc(bankEntries.id))
@@ -78,12 +83,16 @@ export class BankRepository {
     }
 
     const entryIds = entriesPage.map((e) => e.id);
+    const entryIdSqlList = sql.join(
+      entryIds.map((id) => sql`${id}`),
+      sql`, `
+    );
 
     // 2 & 3. Fetch bullets (ordered by sortOrder, then createdAt, then id) and facts in parallel
     // Saving a full DB round-trip over remote Postgres connections
     const [rawBullets, rawFacts] = await Promise.all([
       db
-        .select()
+        .select(ACHIEVEMENT_BULLET_COLUMNS)
         .from(achievementBullets)
         .where(
           and(
@@ -92,9 +101,10 @@ export class BankRepository {
             isNull(achievementBullets.deletedAt)
           )
         )
-        .orderBy(achievementBullets.sortOrder, achievementBullets.createdAt, achievementBullets.id),
+        .orderBy(achievementBullets.sortOrder, achievementBullets.createdAt, achievementBullets.id)
+        .limit(2000),
       db
-        .select()
+        .select(BULLET_FACT_COLUMNS)
         .from(bulletFacts)
         .where(
           and(
@@ -105,15 +115,13 @@ export class BankRepository {
                 SELECT 1 FROM ${achievementBullets} b
                 WHERE b.id = ${bulletFacts.bulletId}
                   AND b.user_id = ${userId}
-                  AND b.entry_id IN (${sql.join(
-                    entryIds.map((id) => sql`${id}`),
-                    sql`, `
-                  )})
+                  AND b.entry_id IN (${entryIdSqlList})
                   AND b.deleted_at IS NULL
               )`
             )
           )
-        ),
+        )
+        .limit(5000),
     ]);
 
     // Group facts by bulletId and entryId in memory (zero extra database round-trips)
@@ -215,7 +223,7 @@ export class BankRepository {
     assertValidUserId(userId);
 
     const [entry] = await db
-      .select()
+      .select(BANK_ENTRY_COLUMNS)
       .from(bankEntries)
       .where(and(eq(bankEntries.userId, userId), eq(bankEntries.id, entryId), isNull(bankEntries.deletedAt)))
       .limit(1);
@@ -224,7 +232,7 @@ export class BankRepository {
 
     const [bullets, rawFacts] = await Promise.all([
       db
-        .select()
+        .select(ACHIEVEMENT_BULLET_COLUMNS)
         .from(achievementBullets)
         .where(
           and(
@@ -233,9 +241,10 @@ export class BankRepository {
             isNull(achievementBullets.deletedAt)
           )
         )
-        .orderBy(achievementBullets.sortOrder, achievementBullets.createdAt, achievementBullets.id),
+        .orderBy(achievementBullets.sortOrder, achievementBullets.createdAt, achievementBullets.id)
+        .limit(200),
       db
-        .select()
+        .select(BULLET_FACT_COLUMNS)
         .from(bulletFacts)
         .where(
           and(
@@ -251,7 +260,8 @@ export class BankRepository {
               )`
             )
           )
-        ),
+        )
+        .limit(500),
     ]);
 
     const factsByBulletId = new Map<string, BulletFact[]>();
@@ -359,7 +369,8 @@ export class BankRepository {
             eq(bankEntries.entryType, data.entryType),
             isNull(bankEntries.deletedAt)
           )
-        );
+        )
+        .limit(1);
       const parsedMax =
         maxRow?.maxOrder !== null && maxRow?.maxOrder !== undefined
           ? Number(maxRow.maxOrder)
@@ -508,8 +519,10 @@ export class BankRepository {
     assertValidUserId(userId);
     const bulletId = `bullet_${crypto.randomUUID()}`;
 
-      const currentBullets = await db
-        .select({ sortOrder: achievementBullets.sortOrder })
+    let nextSortOrder = data.sortOrder;
+    if (nextSortOrder === undefined) {
+      const [maxRow] = await db
+        .select({ maxOrder: sql<number | string | null>`max(${achievementBullets.sortOrder})` })
         .from(achievementBullets)
         .where(
           and(
@@ -517,11 +530,14 @@ export class BankRepository {
             eq(achievementBullets.entryId, entryId),
             isNull(achievementBullets.deletedAt)
           )
-        );
-      const nextSortOrder =
-        data.sortOrder !== undefined
-          ? data.sortOrder
-          : currentBullets.reduce((max, b) => Math.max(max, b.sortOrder ?? 0), -1) + 1;
+        )
+        .limit(1);
+      const parsedMax =
+        maxRow?.maxOrder !== null && maxRow?.maxOrder !== undefined
+          ? Number(maxRow.maxOrder)
+          : NaN;
+      nextSortOrder = Number.isFinite(parsedMax) ? parsedMax + 1 : 0;
+    }
 
     await db.transaction(async (tx) => {
       await tx.insert(achievementBullets).values({
@@ -606,23 +622,31 @@ export class BankRepository {
     orderedBulletIds: string[]
   ): Promise<void> {
     assertValidUserId(userId);
+    if (orderedBulletIds.length === 0) return;
     const now = new Date();
+    const batchSize = 50;
     await db.transaction(async (tx) => {
-      await Promise.all(
-        orderedBulletIds.map((bulletId, idx) =>
-          tx
-            .update(achievementBullets)
-            .set({ sortOrder: idx, updatedAt: now })
-            .where(
-              and(
-                eq(achievementBullets.userId, userId),
-                eq(achievementBullets.entryId, entryId),
-                eq(achievementBullets.id, bulletId),
-                isNull(achievementBullets.deletedAt)
-              )
+      for (let offset = 0; offset < orderedBulletIds.length; offset += batchSize) {
+        const chunk = orderedBulletIds.slice(offset, offset + batchSize);
+        const cases = sql.join(
+          chunk.map((bulletId, idx) => sql`WHEN ${bulletId} THEN ${offset + idx}::integer`),
+          sql` `
+        );
+        await tx
+          .update(achievementBullets)
+          .set({
+            sortOrder: sql`CASE ${achievementBullets.id} ${cases} ELSE ${achievementBullets.sortOrder} END`,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(achievementBullets.userId, userId),
+              eq(achievementBullets.entryId, entryId),
+              inArray(achievementBullets.id, chunk),
+              isNull(achievementBullets.deletedAt)
             )
-        )
-      );
+          );
+      }
     });
   }
 

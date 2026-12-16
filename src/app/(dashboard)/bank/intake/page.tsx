@@ -9,6 +9,7 @@ import { FolderGit2, ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { invalidateVaultCache } from "@/lib/cache/vaultClientCache";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 export default function DataIntakePage() {
   const router = useRouter();
@@ -27,11 +28,15 @@ export default function DataIntakePage() {
     setErrorMessage(null);
 
     try {
-      const batchRes = await fetch("/api/v1/imports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceType, sourceLabel }),
-      });
+      const batchRes = await fetchWithTimeout(
+        "/api/v1/imports",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceType, sourceLabel }),
+        },
+        15_000,
+      );
       if (!batchRes.ok) {
         const payload = await batchRes.json().catch(() => null);
         const apiError = payload?.error;
@@ -42,11 +47,15 @@ export default function DataIntakePage() {
       const { batchId } = await batchRes.json();
       setCurrentBatchId(batchId);
 
-      const parseRes = await fetch(`/api/v1/imports/${batchId}/parse`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items }),
-      });
+      const parseRes = await fetchWithTimeout(
+        `/api/v1/imports/${batchId}/parse`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items }),
+        },
+        30_000,
+      );
       if (!parseRes.ok) {
         const payload = await parseRes.json().catch(() => null);
         const support = payload?.error?.requestId ? ` Support reference: ${payload.error.requestId}.` : "";
@@ -56,7 +65,7 @@ export default function DataIntakePage() {
       if (parseData.items && parseData.items.length > 0) {
         setStagedItems(parseData.items);
       } else {
-        const reviewRes = await fetch(`/api/v1/imports/${batchId}`);
+        const reviewRes = await fetchWithTimeout(`/api/v1/imports/${batchId}`, {}, 15_000);
         if (!reviewRes.ok) {
           const payload = await reviewRes.json().catch(() => null);
           throw new Error(payload?.error?.message || "We couldn’t load the details for review.");
@@ -76,11 +85,15 @@ export default function DataIntakePage() {
     if (!currentBatchId) return;
 
     try {
-      const res = await fetch(`/api/v1/imports/${currentBatchId}/commit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acceptedItems: accepted }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/imports/${currentBatchId}/commit`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ acceptedItems: accepted }),
+        },
+        30_000,
+      );
 
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload.error?.message || "Couldn’t save those details. Please try again.");
@@ -109,11 +122,15 @@ export default function DataIntakePage() {
     if (!currentBatchId || itemIds.length === 0) return;
 
     try {
-      const res = await fetch(`/api/v1/imports/${currentBatchId}/reject`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stagedItemIds: itemIds }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/imports/${currentBatchId}/reject`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stagedItemIds: itemIds }),
+        },
+        15_000,
+      );
 
       if (!res.ok) throw new Error("Failed to reject items.");
       setStagedItems((prev) =>

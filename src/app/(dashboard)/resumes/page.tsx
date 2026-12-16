@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { FileText, Plus, Printer, FileDown, Download, X } from "lucide-react";
+import { FileText, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ResumeListSkeleton, InlineSpinner } from "@/components/ui/LoadingSkeletons";
@@ -11,6 +11,10 @@ import {
   getCachedResumesList,
   invalidateResumesCache,
 } from "@/lib/cache/vaultClientCache";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
+import type { PdfExportMode } from "@/lib/export/pdfGenerator";
+import { PdfDownloadAction } from "@/components/export/PdfDownloadAction";
+import type { ResumeDoc } from "@/types/resume";
 
 interface ResumeRecord {
   id: string;
@@ -27,6 +31,27 @@ export default function ResumesPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [creating, setCreating] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleDownloadPdfFromList = async (resume: ResumeRecord, mode: PdfExportMode) => {
+    setDownloadingId(resume.id);
+    try {
+      const res = await fetchWithTimeout(`/api/v1/resumes/${resume.id}`, {}, 20_000);
+      if (res.ok) {
+        const json = await res.json();
+        const data = json.data || json;
+        const doc = (data.latestVersion?.resumeDocJson || data.documentJson) as ResumeDoc | undefined;
+        if (doc) {
+          const { downloadResumePdf } = await import("@/lib/export/pdfGenerator");
+          downloadResumePdf(doc, { resumeTitle: resume.title, mode });
+        }
+      }
+    } catch (err) {
+      console.error("Failed to download PDF from resumes list", err);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const fetchResumes = async (forceRefresh = false) => {
     try {
@@ -54,11 +79,15 @@ export default function ResumesPage() {
 
     setCreating(true);
     try {
-      const res = await fetch("/api/v1/resumes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: newTitle.trim() }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/v1/resumes",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: newTitle.trim() }),
+        },
+        20_000,
+      );
 
       if (res.ok) {
         const json = await res.json();
@@ -129,30 +158,22 @@ export default function ResumesPage() {
                     </p>
                   </Link>
 
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <Link
-                      href={`/resumes/${resume.id}/print`}
-                      target="_blank"
-                      className="btn btn-icon"
-                      title="Print or save as PDF"
-                    >
-                      <Printer className="h-3.5 w-3.5" strokeWidth={1.7} />
-                    </Link>
-                    <a
-                      href={`/api/v1/resumes/${resume.id}/export/docx`}
-                      className="btn btn-icon"
-                      title="Download DOCX"
-                    >
-                      <FileDown className="h-3.5 w-3.5" strokeWidth={1.7} />
-                    </a>
-                    <a
-                      href={`/api/v1/resumes/${resume.id}/export/txt`}
-                      className="btn btn-icon"
-                      title="Download plain text"
-                    >
-                      <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
-                    </a>
-                    <Link href={`/resumes/${resume.id}/edit`} className="btn btn-sm btn-quiet ml-1">
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <PdfDownloadAction
+                      label="Download"
+                      loadingLabel="Saving…"
+                      isBusy={downloadingId === resume.id}
+                      onDownloadPdf={(mode) => handleDownloadPdfFromList(resume, mode)}
+                      onDownloadDocx={(mode) => {
+                        window.location.href = `/api/v1/resumes/${resume.id}/export/docx?mode=${mode}`;
+                      }}
+                      onDownloadTxt={() => {
+                        window.location.href = `/api/v1/resumes/${resume.id}/export/txt`;
+                      }}
+                      printHref={`/resumes/${resume.id}/print`}
+                      buttonClassName="btn btn-sm inline-flex items-center gap-1.5"
+                    />
+                    <Link href={`/resumes/${resume.id}/edit`} className="btn btn-sm btn-primary">
                       Edit
                     </Link>
                   </div>

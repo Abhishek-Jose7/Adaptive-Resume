@@ -6,6 +6,7 @@ import { BulletRetriever } from "../tailoring/bulletRetriever";
 import { JDAnalysis } from "@/types/job";
 import { BankEntry, AchievementBullet } from "@/types/bank";
 import { CanaryDetector } from "../intelligence/canaryDetector";
+import { BANK_ENTRY_COLUMNS, ACHIEVEMENT_BULLET_COLUMNS } from "../db/projections";
 
 export type CoverLetterTone = "professional" | "concise" | "formal" | "conversational";
 
@@ -36,7 +37,8 @@ export class CoverLetterService {
       .from(coverLetters)
       .leftJoin(jobs, and(eq(coverLetters.jobId, jobs.id), eq(jobs.userId, userId)))
       .where(eq(coverLetters.userId, userId))
-      .orderBy(desc(coverLetters.updatedAt));
+      .orderBy(desc(coverLetters.updatedAt))
+      .limit(100);
   }
 
   /**
@@ -74,23 +76,32 @@ export class CoverLetterService {
     // 1 & 2. Fetch Job, JD Analysis, active Vault entries/bullets, and user email concurrently
     const [jobList, jdList, userEntries, userBullets, userRows] = await Promise.all([
       db
-        .select()
+        .select({
+          id: jobs.id,
+          title: jobs.title,
+          company: jobs.company,
+          rawText: jobs.rawText,
+        })
         .from(jobs)
         .where(and(eq(jobs.userId, userId), eq(jobs.id, jobId)))
         .limit(1),
       db
-        .select()
+        .select({
+          analysisJson: jdAnalyses.analysisJson,
+        })
         .from(jdAnalyses)
         .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, jobId)))
         .limit(1),
       db
-        .select()
+        .select(BANK_ENTRY_COLUMNS)
         .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
+        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt)))
+        .limit(200),
       db
-        .select()
+        .select(ACHIEVEMENT_BULLET_COLUMNS)
         .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
+        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt)))
+        .limit(1000),
       db
         .select({ email: users.email })
         .from(users)

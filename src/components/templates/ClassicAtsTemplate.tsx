@@ -4,6 +4,8 @@ import React from "react";
 import { ResumeDoc } from "@/types/resume";
 import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
+import { TemplateProfileLink, TemplateProjectUrl } from "./TemplateLinkText";
+import type { ExportLinkMode } from "@/lib/export/linkUtils";
 
 export interface TemplateProps {
   doc: ResumeDoc;
@@ -13,6 +15,7 @@ export interface TemplateProps {
   marginInches?: number;
   onElementClick?: (section: string, itemId?: string) => void;
   readOnly?: boolean;
+  linkDisplayMode?: ExportLinkMode;
 }
 
 function isPipeTechLine(text: string): boolean {
@@ -29,6 +32,7 @@ export function ClassicAtsTemplate({
   marginInches = 0.48,
   onElementClick,
   readOnly = false,
+  linkDisplayMode = "send",
 }: TemplateProps) {
   const isA4 = (doc.page?.size || "A4") === "A4";
   const pageWidthPx = isA4 ? 794 : 816;
@@ -171,15 +175,13 @@ export function ClassicAtsTemplate({
                         )}
                       </span>
                       {proj.url && (
-                        <a
-                          href={proj.url}
-                          target="_blank"
-                          rel="noreferrer"
+                        <TemplateProjectUrl
+                          url={proj.url}
+                          mode={linkDisplayMode}
                           className="font-normal text-blue-900 hover:underline shrink-0 ml-2"
+                          printClassName="font-normal text-gray-700 shrink-0 ml-2"
                           style={{ fontSize: "0.88em" }}
-                        >
-                          {proj.url}
-                        </a>
+                        />
                       )}
                     </div>
                     {displayBullets.length > 0 && (
@@ -302,15 +304,13 @@ export function ClassicAtsTemplate({
             doc.profile.email ? <span key="email">{doc.profile.email}</span> : null,
             doc.profile.location ? <span key="loc">{doc.profile.location}</span> : null,
             ...(doc.profile.links || []).map((link, idx) => (
-              <a
+              <TemplateProfileLink
                 key={`lnk-${idx}`}
-                href={link.url}
-                target="_blank"
-                rel="noreferrer"
+                link={link}
+                mode={linkDisplayMode}
                 className="underline decoration-gray-400 underline-offset-2 text-gray-900 hover:text-blue-900"
-              >
-                {link.label || link.url}
-              </a>
+                printClassName="text-gray-900"
+              />
             )),
           ]
             .filter(Boolean)

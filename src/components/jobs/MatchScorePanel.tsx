@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { MatchScoreBreakdown } from "@/lib/scoring/matchScoreEngine";
 import { GapReport } from "@/lib/scoring/gapReportEngine";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface Props {
   jobId: string;
@@ -16,15 +17,20 @@ export function MatchScorePanel({ jobId }: Props) {
   const [showBreakdown, setShowBreakdown] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchScoreAndGaps = useCallback(async () => {
+  const fetchScoreAndGaps = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}/match-score`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/jobs/${jobId}/match-score`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal,
+          body: JSON.stringify({}),
+        },
+        20_000,
+      );
 
       if (!res.ok) {
         const errJson = await res.json();
@@ -32,20 +38,26 @@ export function MatchScorePanel({ jobId }: Props) {
       }
 
       const json = await res.json();
+      if (signal?.aborted) return;
       const payload = json?.data ?? json;
       setMatchScore(payload.matchScore);
       setGapReport(payload.gapReport);
     } catch (err: any) {
-      setError(err.message);
+      if (err?.name !== "AbortError" && !signal?.aborted) {
+        setError(err.message);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [jobId]);
 
   useEffect(() => {
-    if (jobId) {
-      fetchScoreAndGaps();
-    }
+    if (!jobId) return;
+    const controller = new AbortController();
+    void fetchScoreAndGaps(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [jobId, fetchScoreAndGaps]);
 
   if (loading) {
@@ -60,7 +72,7 @@ export function MatchScorePanel({ jobId }: Props) {
     return (
       <div className="panel px-5 py-6">
         <p className="text-[13px] text-alarm">{error}</p>
-        <button onClick={fetchScoreAndGaps} className="btn btn-sm mt-3">
+        <button onClick={() => void fetchScoreAndGaps()} className="btn btn-sm mt-3">
           Try again
         </button>
       </div>

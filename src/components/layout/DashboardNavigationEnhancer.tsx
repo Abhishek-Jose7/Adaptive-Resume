@@ -3,17 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-const PRIMARY_SIDEBAR_ROUTES = [
-  "/",
-  "/bank",
-  "/chat",
-  "/jobs",
-  "/resumes",
-  "/profile",
-  "/settings",
-  "/applications",
-  "/cover-letters",
-] as const;
+const TOP_IDLE_ROUTES = ["/", "/bank", "/resumes"] as const;
 
 export const ROUTE_NAV_START_EVENT = "ar:navigation-start";
 
@@ -25,7 +15,7 @@ export function emitRouteNavigationStart(href?: string) {
 function clearPendingAttributes() {
   if (typeof document === "undefined") return;
   document
-    .querySelectorAll('.sidebar nav a[data-pending="true"], .side-bottom a[data-pending="true"]')
+    .querySelectorAll('.sidebar nav a[data-pending="true"], .side-bottom a[data-pending="true"], .mobile-bottom-nav a[data-pending="true"]')
     .forEach((el) => el.removeAttribute("data-pending"));
 }
 
@@ -43,7 +33,7 @@ export function DashboardNavigationEnhancer() {
     if (targetHref && typeof document !== "undefined") {
       const normalized = targetHref.split("?")[0].split("#")[0];
       const match = document.querySelector(
-        `.sidebar nav a[href="${normalized}"], .side-bottom a[href="${normalized}"]`,
+        `.sidebar nav a[href="${normalized}"], .side-bottom a[href="${normalized}"], .mobile-bottom-nav a[href="${normalized}"]`,
       );
       if (match) {
         match.setAttribute("data-pending", "true");
@@ -81,15 +71,15 @@ export function DashboardNavigationEnhancer() {
     let timerId: ReturnType<typeof setTimeout> | undefined;
 
     const runIdlePrefetch = () => {
-      for (const route of PRIMARY_SIDEBAR_ROUTES) {
-        prefetchRoute(route);
-      }
+      TOP_IDLE_ROUTES.forEach((route, idx) => {
+        setTimeout(() => prefetchRoute(route), idx * 350);
+      });
     };
 
     if (typeof w.requestIdleCallback === "function") {
-      idleId = w.requestIdleCallback(runIdlePrefetch, { timeout: 500 });
+      idleId = w.requestIdleCallback(runIdlePrefetch, { timeout: 2200 });
     } else {
-      timerId = setTimeout(runIdlePrefetch, 120);
+      timerId = setTimeout(runIdlePrefetch, 1500);
     }
 
     const handlePointerOver = (event: Event) => {

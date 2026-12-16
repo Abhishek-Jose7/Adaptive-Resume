@@ -78,8 +78,8 @@ export function TemplateRenderer({
 
   const renderKey = useMemo(
     () =>
-      `${templateId}|${doc.page?.size || "A4"}|${fontSizePt}|${lineHeight}|${sectionGapRem}|${marginInches}|rev:${docRev}|fit:${fitOnePage}`,
-    [templateId, doc.page?.size, fontSizePt, lineHeight, sectionGapRem, marginInches, docRev, fitOnePage]
+      `${templateId}|${doc.page?.size || "A4"}|${fontSizePt}|${lineHeight}|${sectionGapRem}|${marginInches}|rev:${docRev}|fit:${fitOnePage}|lmode:${rest.linkDisplayMode || "send"}`,
+    [templateId, doc.page?.size, fontSizePt, lineHeight, sectionGapRem, marginInches, docRev, fitOnePage, rest.linkDisplayMode]
   );
 
   const [adjustment, setAdjustment] = useState<FitAdjustmentState>({

@@ -6,6 +6,12 @@
       "sourceType": "github",
       "skillPath": "SKILL.md",
       "computedHash": "ff16778bb0dd3d724390cdf83dee2a45b254563f373fd65e0872cddf45e903f0"
+    },
+    "rushhour": {
+      "source": "Abhishek-Jose7/rushhour",
+      "sourceType": "github",
+      "skillPath": "skills/rushhour/SKILL.md",
+      "computedHash": "4350bf3d04b2c77a5c92afde0ddd11b143f3c114ffc80c573628aba19d37202b"
     }
   }
 }

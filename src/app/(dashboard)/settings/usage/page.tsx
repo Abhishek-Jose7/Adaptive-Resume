@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import { UsageLimitsDashboard } from "@/components/usage/UsageLimitsDashboard";
 import { SettingsNav } from "@/components/settings/SettingsNav";

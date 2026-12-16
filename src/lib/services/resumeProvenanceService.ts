@@ -5,6 +5,7 @@ import {
   bankEntries,
   bulletFacts,
   jdAnalyses,
+  resumeDocuments,
   users,
 } from "@/lib/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -15,6 +16,14 @@ import { JDAnalysis } from "@/types/job";
 import { StructuredFact } from "@/types/bank";
 import { diffWords } from "diff";
 import crypto from "crypto";
+import {
+  ACHIEVEMENT_BULLET_COLUMNS,
+  BANK_ENTRY_COLUMNS,
+  BULLET_FACT_COLUMNS,
+  fetchActiveBankEntries,
+  fetchActiveBullets,
+  fetchUserBulletFacts,
+} from "@/lib/db/projections";
 
 export interface ExtractedMetricFact {
   factType: "metric";
@@ -80,27 +89,29 @@ export function extractMetricFactsFromText(text: string): ExtractedMetricFact[] 
 
 export class ResumeProvenanceService {
   static async getResumeProvenance(userId: string, resumeId: string) {
-    const resume = await ResumeService.getResume(userId, resumeId);
-    if (!resume) return null;
+    const [docRow] = await db
+      .select({
+        id: resumeDocuments.id,
+        jobId: resumeDocuments.jobId,
+      })
+      .from(resumeDocuments)
+      .where(and(eq(resumeDocuments.userId, userId), eq(resumeDocuments.id, resumeId)))
+      .limit(1);
+    if (!docRow) return null;
 
-    const jobId = resume.document.jobId || null;
+    const jobId = docRow.jobId || null;
 
     const [entries, bullets, facts, rewriteRuns] = await Promise.all([
-      db
-        .select()
-        .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
-      db
-        .select()
-        .from(achievementBullets)
-        .where(and(eq(achievementBullets.userId, userId), isNull(achievementBullets.deletedAt))),
-      db
-        .select()
-        .from(bulletFacts)
-        .where(eq(bulletFacts.userId, userId)),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
       jobId
         ? db
-            .select()
+            .select({
+              id: aiRuns.id,
+              validatorReportJson: aiRuns.validatorReportJson,
+              createdAt: aiRuns.createdAt,
+            })
             .from(aiRuns)
             .where(and(eq(aiRuns.userId, userId), eq(aiRuns.jobId, jobId), eq(aiRuns.taskType, "rewrite")))
             .orderBy(desc(aiRuns.createdAt))
@@ -246,20 +257,21 @@ export class ResumeProvenanceService {
       db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1),
       resume.document.jobId
         ? db
-            .select()
+            .select({ analysisJson: jdAnalyses.analysisJson })
             .from(jdAnalyses)
             .where(and(eq(jdAnalyses.userId, userId), eq(jdAnalyses.jobId, resume.document.jobId)))
             .limit(1)
         : Promise.resolve([]),
       db
-        .select()
+        .select(ACHIEVEMENT_BULLET_COLUMNS)
         .from(achievementBullets)
         .where(and(eq(achievementBullets.userId, userId), eq(achievementBullets.id, sourceBulletId), isNull(achievementBullets.deletedAt)))
         .limit(1),
       db
-        .select()
+        .select(BULLET_FACT_COLUMNS)
         .from(bulletFacts)
-        .where(and(eq(bulletFacts.userId, userId), eq(bulletFacts.bulletId, sourceBulletId))),
+        .where(and(eq(bulletFacts.userId, userId), eq(bulletFacts.bulletId, sourceBulletId)))
+        .limit(100),
     ]);
 
     const vaultBullet = vaultBulletRows[0] || null;
@@ -270,7 +282,12 @@ export class ResumeProvenanceService {
 
     if (vaultBullet) {
       const [entry] = await db
-        .select()
+        .select({
+          id: bankEntries.id,
+          title: bankEntries.title,
+          organization: bankEntries.organization,
+          descriptionContext: bankEntries.descriptionContext,
+        })
         .from(bankEntries)
         .where(and(eq(bankEntries.userId, userId), eq(bankEntries.id, vaultBullet.entryId)))
         .limit(1);
@@ -357,7 +374,11 @@ export class ResumeProvenanceService {
     // Path 1: Update linked Career Vault bullet in place
     if (candidateBulletId) {
       const [existingBullet] = await db
-        .select()
+        .select({
+          id: achievementBullets.id,
+          entryId: achievementBullets.entryId,
+          rowVersion: achievementBullets.rowVersion,
+        })
         .from(achievementBullets)
         .where(
           and(
@@ -390,7 +411,8 @@ export class ResumeProvenanceService {
             const existingFacts = await tx
               .select({ valueText: bulletFacts.valueText })
               .from(bulletFacts)
-              .where(and(eq(bulletFacts.userId, userId), eq(bulletFacts.bulletId, existingBullet.id)));
+              .where(and(eq(bulletFacts.userId, userId), eq(bulletFacts.bulletId, existingBullet.id)))
+              .limit(100);
 
             const existingSet = new Set(existingFacts.map((f) => f.valueText.toLowerCase()));
             const newFacts = extractedFacts.filter((f) => !existingSet.has(f.valueText.toLowerCase()));
@@ -429,7 +451,11 @@ export class ResumeProvenanceService {
     // Path 2: Unlinked manual bullet — match existing parent bank entry or create one
     const targetEntryType = input.sectionType === "projects" ? "project" : "experience";
     const userEntries = await db
-      .select()
+      .select({
+        id: bankEntries.id,
+        title: bankEntries.title,
+        organization: bankEntries.organization,
+      })
       .from(bankEntries)
       .where(
         and(
@@ -437,7 +463,8 @@ export class ResumeProvenanceService {
           eq(bankEntries.entryType, targetEntryType),
           isNull(bankEntries.deletedAt)
         )
-      );
+      )
+      .limit(200);
 
     const targetTitleLower = (input.entryTitle || "").trim().toLowerCase();
     const targetOrgLower = (input.organization || "").trim().toLowerCase();

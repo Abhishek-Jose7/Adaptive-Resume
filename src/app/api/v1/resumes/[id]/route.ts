@@ -13,9 +13,10 @@ export async function GET(
   }
 
   const { id: resumeId } = await params;
+  const includeVersions = req.nextUrl.searchParams.get("include") === "editor";
 
   try {
-    const resume = await ResumeService.getResume(userId, resumeId);
+    const resume = await ResumeService.getResume(userId, resumeId, { includeVersions });
     if (!resume) {
       return errorResponse("NOT_FOUND", "Resume not found", 404);
     }

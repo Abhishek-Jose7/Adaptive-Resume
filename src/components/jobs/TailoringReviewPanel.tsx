@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Sparkles, Check, X, ShieldAlert, ShieldCheck, RefreshCw, AlertTriangle, ArrowRight } from "lucide-react";
 import { TailoredBulletResult, AiRunDetails } from "@/lib/services/tailoringService";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface Props {
   jobId: string;
@@ -18,11 +19,15 @@ export function TailoringReviewPanel({ jobId, onAccepted }: Props) {
     setRunning(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/jobs/${jobId}/tailor`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/jobs/${jobId}/tailor`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+        60_000,
+      );
 
       if (!res.ok) {
         const errJson = await res.json();
@@ -41,11 +46,15 @@ export function TailoringReviewPanel({ jobId, onAccepted }: Props) {
   const handleAcceptItem = async (bulletId: string) => {
     if (!runDetails) return;
     try {
-      const res = await fetch(`/api/v1/ai-runs/${runDetails.id}/accept`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bulletId }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/ai-runs/${runDetails.id}/accept`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bulletId }),
+        },
+        15_000,
+      );
       if (res.ok) {
         const json = await res.json();
         const payload = json?.data ?? json;
@@ -63,11 +72,15 @@ export function TailoringReviewPanel({ jobId, onAccepted }: Props) {
   const handleRejectItem = async (bulletId: string) => {
     if (!runDetails) return;
     try {
-      const res = await fetch(`/api/v1/ai-runs/${runDetails.id}/reject`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bulletId }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/ai-runs/${runDetails.id}/reject`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bulletId }),
+        },
+        15_000,
+      );
       if (res.ok) {
         const json = await res.json();
         setRunDetails(json?.data ?? json);

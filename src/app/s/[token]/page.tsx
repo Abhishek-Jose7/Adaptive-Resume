@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { TemplateRenderer } from "@/components/templates/TemplateRenderer";
 import { AutoFitLadder } from "@/lib/editor/autoFitLadder";
-import { downloadResumePdf } from "@/lib/export/pdfGenerator";
+import { downloadResumePdf, type PdfExportMode } from "@/lib/export/pdfGenerator";
+import { PdfDownloadAction } from "@/components/export/PdfDownloadAction";
 import { ResumeDoc } from "@/types/resume";
-import { FileDown, AlertCircle, Eye, Clock } from "lucide-react";
+import { AlertCircle, Eye, Clock } from "lucide-react";
 
 interface ShareViewData {
   id: string;
@@ -38,7 +39,13 @@ export default function PublicSharePage({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/v1/public/s/${token}${isPreview ? "?preview=1" : ""}`)
+    const controller = new AbortController();
+    let cancelled = false;
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+
+    fetch(`/api/v1/public/s/${token}${isPreview ? "?preview=1" : ""}`, {
+      signal: controller.signal,
+    })
       .then((res) => {
         if (!res.ok) {
           throw new Error("This shared resume link is invalid, expired, or has been revoked.");
@@ -46,14 +53,27 @@ export default function PublicSharePage({
         return res.json();
       })
       .then((res) => {
-        setData(res?.data ?? res);
+        if (!cancelled) {
+          setData(res?.data ?? res);
+        }
       })
       .catch((err) => {
-        setError(err.message);
+        if (!cancelled && (err as Error)?.name !== "AbortError") {
+          setError(err.message);
+        }
       })
       .finally(() => {
-        setLoading(false);
+        window.clearTimeout(timeoutId);
+        if (!cancelled) {
+          setLoading(false);
+        }
       });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [token, isPreview]);
 
   useEffect(() => {
@@ -62,7 +82,7 @@ export default function PublicSharePage({
     document.title = `${candidate} - Resume`;
   }, [data]);
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = (mode: PdfExportMode = "send") => {
     if (!data?.resumeDoc) return;
     const shareDocForPdf: ResumeDoc = {
       ...data.resumeDoc,
@@ -71,7 +91,7 @@ export default function PublicSharePage({
         targetPages: data.resumeDoc?.page?.targetPages || 1,
       },
     };
-    downloadResumePdf(shareDocForPdf, { fallbackFirstName: data.authorName || undefined });
+    downloadResumePdf(shareDocForPdf, { fallbackFirstName: data.authorName || undefined, mode });
   };
 
   if (loading) {
@@ -155,10 +175,10 @@ export default function PublicSharePage({
           </div>
 
           {data.allowDownload !== false && (
-            <button onClick={handleDownloadPdf} className="btn btn-primary btn-sm shrink-0">
-              <FileDown className="h-3.5 w-3.5" strokeWidth={1.8} />
-              Download PDF
-            </button>
+            <PdfDownloadAction
+              label="Download PDF"
+              onDownloadPdf={(mode) => handleDownloadPdf(mode)}
+            />
           )}
         </div>
       </header>

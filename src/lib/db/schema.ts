@@ -397,6 +397,7 @@ export const applications = pgTable(
       table.followUpAt,
       table.id
     ),
+    index("applications_resume_version_idx").on(table.resumeVersionId),
   ]
 );
 

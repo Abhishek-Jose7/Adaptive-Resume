@@ -37,89 +37,89 @@ export async function GET(
     }
 
     const user = userRecords[0];
-    const ownerSettings = await SettingsService.getUserSettings(user.id);
+    const [ownerSettings, incrementedViews, profileEntries, entries, bullets, graphEdges] =
+      await Promise.all([
+        SettingsService.getUserSettings(user.id),
+        !isPreview
+          ? db
+              .update(users)
+              .set({ portfolioViews: sql`${users.portfolioViews} + 1` })
+              .where(eq(users.id, user.id))
+              .returning({ portfolioViews: users.portfolioViews })
+              .then(([updated]) => updated?.portfolioViews)
+              .catch(() => undefined)
+          : Promise.resolve(undefined),
+        db
+          .select({
+            title: bankEntries.title,
+            organization: bankEntries.organization,
+            location: bankEntries.location,
+            descriptionContext: bankEntries.descriptionContext,
+          })
+          .from(bankEntries)
+          .where(
+            and(
+              eq(bankEntries.userId, user.id),
+              eq(bankEntries.entryType, "profile"),
+              inArray(bankEntries.visibility, ["public_eligible", "public"]),
+              isNull(bankEntries.deletedAt)
+            )
+          )
+          .limit(1),
+        db
+          .select({
+            id: bankEntries.id,
+            entryType: bankEntries.entryType,
+            title: bankEntries.title,
+            organization: bankEntries.organization,
+            location: bankEntries.location,
+            startDate: bankEntries.startDate,
+            endDate: bankEntries.endDate,
+            isCurrent: bankEntries.isCurrent,
+            descriptionContext: bankEntries.descriptionContext,
+          })
+          .from(bankEntries)
+          .where(
+            and(
+              eq(bankEntries.userId, user.id),
+              inArray(bankEntries.visibility, ["public_eligible", "public"]),
+              isNull(bankEntries.deletedAt)
+            )
+          )
+          .limit(100),
+        db
+          .select({
+            id: achievementBullets.id,
+            entryId: achievementBullets.entryId,
+            text: achievementBullets.text,
+          })
+          .from(achievementBullets)
+          .where(
+            and(
+              eq(achievementBullets.userId, user.id),
+              inArray(achievementBullets.visibility, ["public_eligible", "public"]),
+              inArray(achievementBullets.verificationStatus, ["user_verified", "source_verified", "verified"]),
+              isNull(achievementBullets.deletedAt)
+            )
+          )
+          .limit(300),
+        db
+          .select({
+            relationshipType: careerGraphEdges.relationshipType,
+            targetType: careerGraphEdges.targetType,
+            targetId: careerGraphEdges.targetId,
+            metadataJson: careerGraphEdges.metadataJson,
+          })
+          .from(careerGraphEdges)
+          .where(eq(careerGraphEdges.userId, user.id))
+          .limit(500),
+      ]);
+
     const activeTheme =
       themeOverride && ["editorial", "modern", "minimal"].includes(themeOverride)
         ? themeOverride
         : ownerSettings.portfolioTheme;
-
-    let portfolioViews = user.portfolioViews ?? 0;
-    if (!isPreview) {
-      try {
-        const [updated] = await db
-          .update(users)
-          .set({ portfolioViews: sql`${users.portfolioViews} + 1` })
-          .where(eq(users.id, user.id))
-          .returning({ portfolioViews: users.portfolioViews });
-        if (updated) {
-          portfolioViews = updated.portfolioViews;
-        }
-      } catch {
-        // Safe fallback if migration pending
-      }
-    }
-
-    const [profileEntries, entries, bullets, graphEdges] = await Promise.all([
-      db
-        .select()
-        .from(bankEntries)
-        .where(
-          and(
-            eq(bankEntries.userId, user.id),
-            eq(bankEntries.entryType, "profile"),
-            inArray(bankEntries.visibility, ["public_eligible", "public"]),
-            isNull(bankEntries.deletedAt)
-          )
-        )
-        .limit(1),
-      db
-        .select({
-          id: bankEntries.id,
-          entryType: bankEntries.entryType,
-          title: bankEntries.title,
-          organization: bankEntries.organization,
-          location: bankEntries.location,
-          startDate: bankEntries.startDate,
-          endDate: bankEntries.endDate,
-          isCurrent: bankEntries.isCurrent,
-          descriptionContext: bankEntries.descriptionContext,
-        })
-        .from(bankEntries)
-        .where(
-          and(
-            eq(bankEntries.userId, user.id),
-            inArray(bankEntries.visibility, ["public_eligible", "public"]),
-            isNull(bankEntries.deletedAt)
-          )
-        )
-        .limit(100),
-      db
-        .select({
-          id: achievementBullets.id,
-          entryId: achievementBullets.entryId,
-          text: achievementBullets.text,
-        })
-        .from(achievementBullets)
-        .where(
-          and(
-            eq(achievementBullets.userId, user.id),
-            inArray(achievementBullets.visibility, ["public_eligible", "public"]),
-            inArray(achievementBullets.verificationStatus, ["user_verified", "source_verified", "verified"]),
-            isNull(achievementBullets.deletedAt)
-          )
-        )
-        .limit(300),
-      db
-        .select({
-          relationshipType: careerGraphEdges.relationshipType,
-          targetType: careerGraphEdges.targetType,
-          targetId: careerGraphEdges.targetId,
-          metadataJson: careerGraphEdges.metadataJson,
-        })
-        .from(careerGraphEdges)
-        .where(eq(careerGraphEdges.userId, user.id))
-        .limit(500),
-    ]);
+    const portfolioViews = incrementedViews ?? user.portfolioViews ?? 0;
 
     const profileEntry = profileEntries[0];
     const candidateProfile = {

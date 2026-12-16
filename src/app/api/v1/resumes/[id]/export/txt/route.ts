@@ -13,9 +13,11 @@ export async function GET(
   }
 
   const { id: resumeId } = await params;
+  const modeParam = req.nextUrl.searchParams.get("mode");
+  const mode = modeParam === "print" ? "print" : "send";
 
   try {
-    const { text: textContent, filename } = await ResumeService.exportPlainTextWithFilename(userId, resumeId);
+    const { text: textContent, filename } = await ResumeService.exportPlainTextWithFilename(userId, resumeId, mode);
     return new NextResponse(textContent, {
       status: 200,
       headers: {

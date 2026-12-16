@@ -5,6 +5,7 @@ import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDateRange, formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
 import { getPageDimensions } from "@/lib/editor/autoFitLadder";
+import { TemplateProfileLink, TemplateProjectUrl } from "./TemplateLinkText";
 
 export function TechnicalScholarTemplate({
   doc,
@@ -14,6 +15,7 @@ export function TechnicalScholarTemplate({
   marginInches = 0.65,
   onElementClick,
   readOnly = false,
+  linkDisplayMode = "send",
 }: TemplateProps) {
   const { pageWidthPx } = getPageDimensions(doc);
   const handleClick = (section: string, id?: string) => {
@@ -142,15 +144,13 @@ export function TechnicalScholarTemplate({
                       {proj.role && <span className="font-bold text-[#10241c]"> ({proj.role})</span>}
                     </span>
                     {proj.url && (
-                      <a
-                        href={proj.url}
-                        target="_blank"
-                        rel="noreferrer"
+                      <TemplateProjectUrl
+                        url={proj.url}
+                        mode={linkDisplayMode}
                         className="font-normal text-[#10241c] hover:underline font-mono shrink-0 ml-2"
+                        printClassName="font-normal text-gray-600 font-mono shrink-0 ml-2"
                         style={{ fontSize: "0.88em" }}
-                      >
-                        {proj.url}
-                      </a>
+                      />
                     )}
                   </div>
                   {proj.description && (
@@ -286,14 +286,12 @@ export function TechnicalScholarTemplate({
             doc.profile.links.map((link, idx) => (
               <span key={idx}>
                 ::{" "}
-                <a
-                  href={link.url}
-                  target="_blank"
-                  rel="noreferrer"
+                <TemplateProfileLink
+                  link={link}
+                  mode={linkDisplayMode}
                   className="hover:underline text-[#10241c]"
-                >
-                  {link.label || link.url}
-                </a>
+                  printClassName="text-gray-700"
+                />
               </span>
             ))}
         </div>

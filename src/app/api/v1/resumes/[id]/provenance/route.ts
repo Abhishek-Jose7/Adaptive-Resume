@@ -8,8 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthenticatedUser(req);
-    const { id: resumeId } = await params;
+    const [user, { id: resumeId }] = await Promise.all([getAuthenticatedUser(req), params]);
 
     const provenance = await ResumeProvenanceService.getResumeProvenance(user.userId, resumeId);
     if (!provenance) {

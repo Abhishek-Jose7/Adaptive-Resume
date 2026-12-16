@@ -179,33 +179,30 @@ export class QuantificationAssistantService {
     bulletId?: string,
     entryId?: string
   ): Promise<QuantificationQuestion[]> {
+    const conditions = [eq(quantificationInterviews.userId, userId)];
     if (bulletId) {
-      return (await db
-        .select()
-        .from(quantificationInterviews)
-        .where(
-          and(
-            eq(quantificationInterviews.userId, userId),
-            eq(quantificationInterviews.bulletId, bulletId)
-          )
-        )) as QuantificationQuestion[];
-    }
-
-    if (entryId) {
-      return (await db
-        .select()
-        .from(quantificationInterviews)
-        .where(
-          and(
-            eq(quantificationInterviews.userId, userId),
-            eq(quantificationInterviews.entryId, entryId)
-          )
-        )) as QuantificationQuestion[];
+      conditions.push(eq(quantificationInterviews.bulletId, bulletId));
+    } else if (entryId) {
+      conditions.push(eq(quantificationInterviews.entryId, entryId));
     }
 
     return (await db
-      .select()
+      .select({
+        id: quantificationInterviews.id,
+        userId: quantificationInterviews.userId,
+        entryId: quantificationInterviews.entryId,
+        bulletId: quantificationInterviews.bulletId,
+        questionKey: quantificationInterviews.questionKey,
+        promptQuestion: quantificationInterviews.promptQuestion,
+        userResponse: quantificationInterviews.userResponse,
+        metricEstimate: quantificationInterviews.metricEstimate,
+        metricUnit: quantificationInterviews.metricUnit,
+        isVerified: quantificationInterviews.isVerified,
+        status: quantificationInterviews.status,
+        createdAt: quantificationInterviews.createdAt,
+      })
       .from(quantificationInterviews)
-      .where(eq(quantificationInterviews.userId, userId))) as QuantificationQuestion[];
+      .where(and(...conditions))
+      .limit(100)) as QuantificationQuestion[];
   }
 }

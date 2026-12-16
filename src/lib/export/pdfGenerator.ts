@@ -9,6 +9,13 @@ import {
   sanitizeBullets,
 } from "@/lib/utils/projectUtils";
 import { normalizeDistinctAwardIssuer } from "@/lib/tailoring/projectAngleSelector";
+import {
+  formatLinkForExport,
+  formatProjectUrlForExport,
+  type ExportLinkMode,
+} from "@/lib/export/linkUtils";
+
+export type PdfExportMode = ExportLinkMode;
 
 export interface PdfLayoutPreset {
   margin: number;
@@ -127,7 +134,11 @@ function splitOptionalLeadLabel(text: string): { lead: string; rest: string } | 
   return { lead: `${match[1]} `, rest: match[2] };
 }
 
-function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRenderResult {
+function renderSinglePdfAttempt(
+  doc: ResumeDoc,
+  preset: PdfLayoutPreset,
+  mode: PdfExportMode = "send"
+): PdfRenderResult {
   const normalized = normalizeResumeForExport(doc);
   const isA4 = normalized.pageSize !== "LETTER";
   const pageWidthPt = isA4 ? 595.28 : 612;
@@ -335,23 +346,98 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
   const contactEntries: Array<{ text: string; url?: string }> = [];
   if (normalized.phone?.trim()) contactEntries.push({ text: normalized.phone.trim() });
   if (normalized.email?.trim()) {
-    contactEntries.push({ text: normalized.email.trim(), url: `mailto:${normalized.email.trim()}` });
+    const cleanEmail = normalized.email.trim();
+    contactEntries.push({
+      text: cleanEmail,
+      url: mode === "send" ? `mailto:${cleanEmail}` : undefined,
+    });
   }
   if (normalized.location?.trim()) contactEntries.push({ text: normalized.location.trim() });
   for (const l of normalized.links || []) {
-    const label = (l.label || l.url || "").trim();
-    if (label) contactEntries.push({ text: label, url: l.url });
+    const formatted = formatLinkForExport(l, mode);
+    if (formatted?.displayText) {
+      contactEntries.push({
+        text: formatted.displayText,
+        url: mode === "send" ? formatted.url : undefined,
+      });
+    }
   }
 
   if (contactEntries.length > 0) {
     const contactPt = Math.max(7.2, preset.basePt - 0.35);
+    const sep = "   |   ";
     pdf.setFont("times", "normal");
     pdf.setFontSize(contactPt);
-    pdf.setTextColor(31, 41, 55);
-    const contactLine = contactEntries.map((c) => c.text).join("   |   ");
-    const wrappedContact = pdf.splitTextToSize(contactLine, contentWidth) as string[];
-    for (const cLine of wrappedContact) {
-      pdf.text(cLine, pageWidthPt / 2, y, { align: "center" });
+    const sepWidth = pdf.getTextWidth(sep);
+
+    type LineSeg = { text: string; url?: string; width: number };
+    const wrappedLines: LineSeg[][] = [];
+    let currentLine: LineSeg[] = [];
+    let currentWidth = 0;
+
+    for (const entry of contactEntries) {
+      const segW = pdf.getTextWidth(entry.text);
+      if (currentLine.length === 0) {
+        if (segW > contentWidth) {
+          const splitParts = pdf.splitTextToSize(entry.text, contentWidth) as string[];
+          for (const part of splitParts) {
+            wrappedLines.push([{ text: part, url: entry.url, width: pdf.getTextWidth(part) }]);
+          }
+        } else {
+          currentLine.push({ text: entry.text, url: entry.url, width: segW });
+          currentWidth = segW;
+        }
+        continue;
+      }
+
+      if (currentWidth + sepWidth + segW <= contentWidth) {
+        currentLine.push({ text: entry.text, url: entry.url, width: segW });
+        currentWidth += sepWidth + segW;
+      } else {
+        wrappedLines.push(currentLine);
+        if (segW > contentWidth) {
+          const splitParts = pdf.splitTextToSize(entry.text, contentWidth) as string[];
+          for (const part of splitParts) {
+            wrappedLines.push([{ text: part, url: entry.url, width: pdf.getTextWidth(part) }]);
+          }
+          currentLine = [];
+          currentWidth = 0;
+        } else {
+          currentLine = [{ text: entry.text, url: entry.url, width: segW }];
+          currentWidth = segW;
+        }
+      }
+    }
+    if (currentLine.length > 0) {
+      wrappedLines.push(currentLine);
+    }
+
+    for (const lineSegs of wrappedLines) {
+      const lineTotalW =
+        lineSegs.reduce((sum, seg) => sum + seg.width, 0) +
+        Math.max(0, lineSegs.length - 1) * sepWidth;
+      let cursorX = (pageWidthPt - lineTotalW) / 2;
+
+      lineSegs.forEach((seg, idx) => {
+        if (seg.url) {
+          pdf.setTextColor(21, 72, 132);
+          pdf.text(seg.text, cursorX, y);
+          pdf.setDrawColor(21, 72, 132);
+          pdf.setLineWidth(0.45);
+          pdf.line(cursorX, y + 1.1, cursorX + seg.width, y + 1.1);
+          pdf.link(cursorX, y - contactPt * 0.85, seg.width, contactPt * 1.15, { url: seg.url });
+        } else {
+          pdf.setTextColor(31, 41, 55);
+          pdf.text(seg.text, cursorX, y);
+        }
+        cursorX += seg.width;
+        if (idx < lineSegs.length - 1) {
+          pdf.setTextColor(107, 114, 128);
+          pdf.text(sep, cursorX, y);
+          cursorX += sepWidth;
+        }
+      });
+
       y += contactPt * preset.lineGap;
     }
   }
@@ -482,10 +568,34 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
           : shortenProjectDescription(proj.description) || proj.role || "";
         const displayBullets = hasStackBullet ? cleanProjBullets.slice(1) : cleanProjBullets;
 
+        const formattedProjUrl = proj.url ? formatProjectUrlForExport(proj.url, mode) : null;
+        let titleMaxWidth = contentWidth;
+        if (formattedProjUrl) {
+          const projLinkPt = Math.max(7.2, preset.basePt - 0.55);
+          pdf.setFont("times", mode === "send" ? "normal" : "italic");
+          pdf.setFontSize(projLinkPt);
+          const linkW = pdf.getTextWidth(formattedProjUrl.displayText);
+          if (linkW < contentWidth * 0.44) {
+            const linkX = preset.margin + contentWidth - linkW;
+            if (mode === "send") {
+              pdf.setTextColor(21, 72, 132);
+              pdf.text(formattedProjUrl.displayText, linkX, y);
+              pdf.setDrawColor(21, 72, 132);
+              pdf.setLineWidth(0.4);
+              pdf.line(linkX, y + 1.0, linkX + linkW, y + 1.0);
+              pdf.link(linkX, y - projLinkPt * 0.85, linkW, projLinkPt * 1.15, { url: formattedProjUrl.url });
+            } else {
+              pdf.setTextColor(71, 85, 105);
+              pdf.text(formattedProjUrl.displayText, linkX, y);
+            }
+            titleMaxWidth = Math.max(contentWidth * 0.5, contentWidth - linkW - 10);
+          }
+        }
+
         if (stackLine) {
           drawMixedWrappedLine({
             x: preset.margin,
-            maxWidth: contentWidth,
+            maxWidth: titleMaxWidth,
             fontSize: preset.basePt + 0.1,
             prefixText: `${proj.name}  |  `,
             prefixStyle: "bold",
@@ -497,7 +607,7 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
         } else {
           drawWrappedLines(proj.name, {
             x: preset.margin,
-            maxWidth: contentWidth,
+            maxWidth: titleMaxWidth,
             fontSize: preset.basePt + 0.1,
             bold: true,
             color: [15, 23, 42],
@@ -625,7 +735,11 @@ function renderSinglePdfAttempt(doc: ResumeDoc, preset: PdfLayoutPreset): PdfRen
  * selecting the largest readable typography that fits cleanly on 1 page and expanding spacing
  * when vertical slack remains so the page stays full and well-proportioned.
  */
-export function renderResumePdfWithMetrics(doc: ResumeDoc): PdfRenderResult {
+export function renderResumePdfWithMetrics(
+  doc: ResumeDoc,
+  options?: { mode?: PdfExportMode }
+): PdfRenderResult {
+  const mode: PdfExportMode = options?.mode === "print" ? "print" : "send";
   const presets: PdfLayoutPreset[] = [
     { margin: 28, basePt: 10.5, lineGap: 1.26, secGap: 9.0, itemGap: 5.2 },
     { margin: 26, basePt: 10.2, lineGap: 1.24, secGap: 8.2, itemGap: 4.8 },
@@ -641,7 +755,7 @@ export function renderResumePdfWithMetrics(doc: ResumeDoc): PdfRenderResult {
 
   let bestFit: PdfRenderResult | null = null;
   for (const preset of presets) {
-    const attempt = renderSinglePdfAttempt(doc, preset);
+    const attempt = renderSinglePdfAttempt(doc, preset, mode);
     bestFit = attempt;
     if (!attempt.overflowed) break;
   }
@@ -671,7 +785,7 @@ export function renderResumePdfWithMetrics(doc: ResumeDoc): PdfRenderResult {
       ];
 
       for (const candidatePreset of stretchCandidates) {
-        const expanded = renderSinglePdfAttempt(doc, candidatePreset);
+        const expanded = renderSinglePdfAttempt(doc, candidatePreset, mode);
         if (!expanded.overflowed && expanded.endY > bestFit.endY) {
           bestFit = expanded;
           break;
@@ -685,9 +799,9 @@ export function renderResumePdfWithMetrics(doc: ResumeDoc): PdfRenderResult {
 
 export function generateResumePdfBlob(
   doc: ResumeDoc,
-  _options?: { resumeTitle?: string }
+  options?: { resumeTitle?: string; mode?: PdfExportMode }
 ): Blob {
-  return renderResumePdfWithMetrics(doc).blob;
+  return renderResumePdfWithMetrics(doc, { mode: options?.mode }).blob;
 }
 
 /**
@@ -695,7 +809,7 @@ export function generateResumePdfBlob(
  */
 export function downloadResumePdf(
   doc: ResumeDoc,
-  options?: { resumeTitle?: string; fallbackFirstName?: string }
+  options?: { resumeTitle?: string; fallbackFirstName?: string; mode?: PdfExportMode }
 ): string {
   const filename = buildResumePdfFilename(doc, options);
   const blob = generateResumePdfBlob(doc, options);

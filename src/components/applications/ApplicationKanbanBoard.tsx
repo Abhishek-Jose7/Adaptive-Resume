@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { ApplicationStatus } from "@/lib/services/applicationService";
 import { computeStaleStageInfo } from "@/lib/utils/applicationStageUtils";
 import { Trash2, Mail, Clock, AlertTriangle } from "lucide-react";
@@ -50,14 +50,56 @@ export function ApplicationKanbanBoard({
   onOpenInterviews,
   onDraftFollowUp,
 }: Props) {
-  return (
-    <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-      <div className="flex min-w-max gap-3">
-        {STAGES.map((stage) => {
-          const stageItems = applications.filter((app) => app.status === stage.id);
+  const [mobileStageFilter, setMobileStageFilter] = useState<string>("active");
 
+  const mobileVisibleStages = STAGES.filter((s) => {
+    if (mobileStageFilter === "active") {
+      return applications.some((app) => app.status === s.id);
+    }
+    if (mobileStageFilter === "all") return true;
+    return s.id === mobileStageFilter;
+  });
+
+  return (
+    <div className="space-y-3">
+      {/* Mobile clean stage filter pills (< 768px) */}
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 md:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileStageFilter("active")}
+          className="chip shrink-0"
+          data-active={mobileStageFilter === "active"}
+        >
+          Active ({applications.length})
+        </button>
+        {STAGES.map((stage) => {
+          const count = applications.filter((a) => a.status === stage.id).length;
           return (
-            <section key={stage.id} className="w-[260px] shrink-0">
+            <button
+              key={stage.id}
+              type="button"
+              onClick={() => setMobileStageFilter(stage.id)}
+              className="chip shrink-0"
+              data-active={mobileStageFilter === stage.id}
+            >
+              {stage.label} {count > 0 ? `(${count})` : ""}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Vertical stack on mobile, full horizontal board on md+ */}
+      <div className="md:-mx-4 md:overflow-x-auto md:px-4 pb-2">
+        <div className="flex flex-col gap-4 md:flex-row md:min-w-max md:gap-3">
+          {STAGES.map((stage) => {
+            const stageItems = applications.filter((app) => app.status === stage.id);
+            const showOnMobile = mobileVisibleStages.some((m) => m.id === stage.id);
+
+            return (
+              <section
+                key={stage.id}
+                className={`w-full md:w-[260px] shrink-0 ${showOnMobile ? "block" : "hidden md:block"}`}
+              >
               <div className="flex items-baseline justify-between border-t border-ink pt-2">
                 <h3 className="text-[12.5px] font-semibold text-ink">{stage.label}</h3>
                 <span className="folio">{stageItems.length}</span>
@@ -159,10 +201,10 @@ export function ApplicationKanbanBoard({
                             )}
                             <button
                               onClick={() => onDelete(app.id)}
-                              className="p-1 text-graphite opacity-0 transition-opacity hover:text-alarm group-hover:opacity-100 focus-visible:opacity-100"
+                              className="p-1.5 text-graphite opacity-100 sm:opacity-0 transition-opacity hover:text-alarm sm:group-hover:opacity-100 focus-visible:opacity-100"
                               aria-label="Delete application"
                             >
-                              <Trash2 className="h-3 w-3" strokeWidth={1.8} />
+                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
                             </button>
                           </div>
                         </div>
@@ -174,6 +216,7 @@ export function ApplicationKanbanBoard({
             </section>
           );
         })}
+        </div>
       </div>
     </div>
   );

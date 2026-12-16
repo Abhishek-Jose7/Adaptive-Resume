@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { ResumeBulletDoc } from "@/types/resume";
 import { ResumeDocStore } from "@/lib/editor/resumeDocStore";
 import { invalidateVaultCache } from "@/lib/cache/vaultClientCache";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import {
   Sparkles,
   ShieldCheck,
@@ -140,18 +141,22 @@ export function BulletAssistantControls({
     setAiLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/v1/resumes/${resumeId}/bullets/tailor`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bulletId: bullet.id,
-          bulletText: bullet.text,
-          sourceBulletIds: bullet.sourceBulletIds,
-          sectionType,
-          entryTitle,
-          organization,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/resumes/${resumeId}/bullets/tailor`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bulletId: bullet.id,
+            bulletText: bullet.text,
+            sourceBulletIds: bullet.sourceBulletIds,
+            sectionType,
+            entryTitle,
+            organization,
+          }),
+        },
+        45_000,
+      );
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error?.message || "Failed to generate rewrite");
@@ -188,22 +193,26 @@ export function BulletAssistantControls({
     setErrorMsg(null);
     setSyncToast(null);
     try {
-      const res = await fetch(`/api/v1/resumes/${resumeId}/sync-to-vault`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bulletId: bullet.id,
-          text: trimmedBullet,
-          sourceBulletIds: vaultBullet ? [vaultBullet.id] : bullet.sourceBulletIds,
-          sectionType,
-          entryTitle,
-          organization,
-          location,
-          startDate,
-          endDate,
-          isCurrent,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/v1/resumes/${resumeId}/sync-to-vault`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bulletId: bullet.id,
+            text: trimmedBullet,
+            sourceBulletIds: vaultBullet ? [vaultBullet.id] : bullet.sourceBulletIds,
+            sectionType,
+            entryTitle,
+            organization,
+            location,
+            startDate,
+            endDate,
+            isCurrent,
+          }),
+        },
+        15_000,
+      );
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error?.message || "Failed to save back to Career Vault");

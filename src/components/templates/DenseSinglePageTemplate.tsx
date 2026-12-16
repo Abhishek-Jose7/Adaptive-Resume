@@ -5,6 +5,7 @@ import { ResumeDoc } from "@/types/resume";
 import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDate, formatResumeDateRange } from "@/lib/editor/onePageA4Budgeter";
 import { TemplateProps } from "./ClassicAtsTemplate";
+import { TemplateProfileLink, TemplateProjectUrl } from "./TemplateLinkText";
 
 function isPipeTechLine(text: string): boolean {
   const trimmed = text.trim();
@@ -26,6 +27,7 @@ export function DenseSinglePageTemplate({
   marginInches = 0.4,
   onElementClick,
   readOnly = false,
+  linkDisplayMode = "send",
 }: TemplateProps) {
   const isA4 = (doc.page?.size || "A4") === "A4";
   const pageWidthPx = isA4 ? 794 : 816;
@@ -184,15 +186,13 @@ export function DenseSinglePageTemplate({
                         )}
                       </span>
                       {proj.url && (
-                        <a
-                          href={proj.url}
-                          target="_blank"
-                          rel="noreferrer"
+                        <TemplateProjectUrl
+                          url={proj.url}
+                          mode={linkDisplayMode}
                           className="text-blue-900 hover:underline shrink-0 ml-2"
+                          printClassName="text-gray-700 shrink-0 ml-2"
                           style={{ fontSize: "0.9em" }}
-                        >
-                          {proj.url}
-                        </a>
+                        />
                       )}
                     </div>
                     {displayBullets.length > 0 && (
@@ -322,15 +322,13 @@ export function DenseSinglePageTemplate({
             doc.profile.email ? <span key="email">{doc.profile.email}</span> : null,
             doc.profile.location ? <span key="loc">{doc.profile.location}</span> : null,
             ...(doc.profile.links || []).map((link, idx) => (
-              <a
+              <TemplateProfileLink
                 key={`lnk-${idx}`}
-                href={link.url}
-                target="_blank"
-                rel="noreferrer"
+                link={link}
+                mode={linkDisplayMode}
                 className="underline decoration-gray-400 underline-offset-2 text-gray-950 hover:text-blue-900"
-              >
-                {link.label || link.url}
-              </a>
+                printClassName="text-gray-950"
+              />
             )),
           ]
             .filter(Boolean)

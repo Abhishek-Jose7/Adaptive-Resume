@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { QuantificationQuestion } from "@/types/bank";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface QuantificationAssistantModalProps {
   isOpen: boolean;
@@ -49,21 +50,36 @@ export function QuantificationAssistantModal({
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const generateQuestions = useCallback(async () => {
+  const postQuantificationAction = useCallback(
+    async (payload: Record<string, unknown>, signal?: AbortSignal, timeoutMs = 25_000) =>
+      fetchWithTimeout(
+        "/api/v1/quantification",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal,
+          body: JSON.stringify(payload),
+        },
+        timeoutMs,
+      ),
+    [],
+  );
+
+  const generateQuestions = useCallback(async (signal?: AbortSignal) => {
     setGenerating(true);
     try {
-      const res = await fetch("/api/v1/quantification", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const res = await postQuantificationAction(
+        {
           action: "generate",
           text: initialText,
           context,
           bulletId,
           entryId,
-        }),
-      });
-      if (res.ok) {
+        },
+        signal,
+        30_000,
+      );
+      if (res.ok && !signal?.aborted) {
         const data = await res.json();
         const items = Array.isArray(data) ? data : data.items || [];
         setQuestions(
@@ -75,17 +91,23 @@ export function QuantificationAssistantModal({
         setActiveQuestionIndex(0);
       }
     } catch (err) {
-      console.error(err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error(err);
+      }
     } finally {
-      setGenerating(false);
+      if (!signal?.aborted) setGenerating(false);
     }
-  }, [initialText, context, bulletId, entryId]);
+  }, [initialText, context, bulletId, entryId, postQuantificationAction]);
 
-  const loadQuestions = useCallback(async () => {
+  const loadQuestions = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/quantification?bulletId=${bulletId}&entryId=${entryId}`);
-      if (res.ok) {
+      const res = await fetchWithTimeout(
+        `/api/v1/quantification?bulletId=${bulletId}&entryId=${entryId}`,
+        { signal },
+        15_000,
+      );
+      if (res.ok && !signal?.aborted) {
         const data = await res.json();
         const items = Array.isArray(data) ? data : data.items || [];
         if (items.length > 0) {
@@ -96,20 +118,25 @@ export function QuantificationAssistantModal({
             }))
           );
         } else {
-          await generateQuestions();
+          await generateQuestions(signal);
         }
       }
     } catch (err) {
-      console.error(err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error(err);
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [bulletId, entryId, generateQuestions]);
 
   useEffect(() => {
-    if (isOpen) {
-      loadQuestions();
-    }
+    if (!isOpen) return;
+    const controller = new AbortController();
+    void loadQuestions(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [isOpen, bulletId, loadQuestions]);
 
   if (!isOpen) return null;
@@ -123,18 +150,18 @@ export function QuantificationAssistantModal({
     setSubmittingAnswer(true);
     const numericEstimate = metricEstimate.trim() ? Number(metricEstimate.trim()) : undefined;
     try {
-      const res = await fetch("/api/v1/quantification", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const res = await postQuantificationAction(
+        {
           action: "answer",
           questionId: currentQ.id,
           userResponse: userResponse.trim(),
           metricEstimate: Number.isFinite(numericEstimate) ? numericEstimate : undefined,
           metricUnit: metricUnit.trim() || undefined,
           isVerified,
-        }),
-      });
+        },
+        undefined,
+        15_000,
+      );
 
       if (res.ok) {
         setSuccessMessage("Fact verified and saved to Data Bank!");
@@ -242,7 +269,7 @@ export function QuantificationAssistantModal({
               <AlertTriangle className="w-8 h-8 text-marker-dark mx-auto" />
               <p className="text-xs">No questions generated yet.</p>
               <button
-                onClick={generateQuestions}
+                onClick={() => void generateQuestions()}
                 className="px-3.5 py-1.5 bg-stamp hover:bg-stamp-dark text-white rounded-lg text-xs font-semibold shadow"
               >
                 Generate Inquiry Questions

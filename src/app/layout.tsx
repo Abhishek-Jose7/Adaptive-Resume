@@ -1,7 +1,50 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Analytics } from "@vercel/analytics/react";
+import {
+  Instrument_Sans,
+  DM_Mono,
+  Newsreader,
+  Caveat,
+  Patrick_Hand,
+} from "next/font/google";
 import "./globals.css";
+
+const instrumentSans = Instrument_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-instrument",
+  display: "swap",
+});
+
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-dm-mono",
+  display: "swap",
+});
+
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: ["500"],
+  style: ["italic"],
+  variable: "--font-newsreader",
+  display: "swap",
+});
+
+const caveat = Caveat({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  variable: "--font-caveat",
+  display: "swap",
+});
+
+const patrickHand = Patrick_Hand({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-patrick",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Adaptive Resume — One honest career. Every right version.",
@@ -23,7 +66,7 @@ export default function RootLayout({
           colorPrimary: "#10241c",
           colorBackground: "#faf8f2",
           borderRadius: "0.25rem",
-          fontFamily: "'Instrument Sans', sans-serif",
+          fontFamily: "var(--font-instrument), 'Instrument Sans', sans-serif",
         },
         elements: {
           card: "border border-[rgba(16,36,28,0.17)] shadow-2xl rounded-lg bg-[#faf8f2]",
@@ -40,8 +83,11 @@ export default function RootLayout({
         },
       }}
     >
-      <html lang="en">
-        <body className="min-h-screen antialiased bg-[var(--cream)] text-[var(--ink)]">
+      <html
+        lang="en"
+        className={`${instrumentSans.variable} ${dmMono.variable} ${newsreader.variable} ${caveat.variable} ${patrickHand.variable}`}
+      >
+        <body className="min-h-screen antialiased bg-[var(--cream)] text-[var(--ink)] font-sans">
           {children}
           <Analytics />
         </body>

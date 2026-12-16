@@ -20,6 +20,12 @@ export interface FreeTierUsageReport {
   honestNotice: string;
 }
 
+const USAGE_QUOTA_COLUMNS = {
+  aiGenerationsCount: userUsageQuotas.aiGenerationsCount,
+  exportsGeneratedCount: userUsageQuotas.exportsGeneratedCount,
+  aiTokensConsumed: userUsageQuotas.aiTokensConsumed,
+};
+
 export class UsageLimitService {
   private static readonly FREE_LIMITS = {
     maxAiGenerationsPerMonth: 50,
@@ -39,9 +45,10 @@ export class UsageLimitService {
       db
         .select({ provider: providerCredentials.provider })
         .from(providerCredentials)
-        .where(and(eq(providerCredentials.userId, userId), eq(providerCredentials.isValid, true))),
+        .where(and(eq(providerCredentials.userId, userId), eq(providerCredentials.isValid, true)))
+        .limit(1),
       db
-        .select()
+        .select(USAGE_QUOTA_COLUMNS)
         .from(userUsageQuotas)
         .where(
           and(
@@ -53,11 +60,13 @@ export class UsageLimitService {
       db
         .select({ count: sql<number>`count(*)` })
         .from(bankEntries)
-        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt))),
+        .where(and(eq(bankEntries.userId, userId), isNull(bankEntries.deletedAt)))
+        .limit(1),
       db
         .select({ count: sql<number>`count(*)` })
         .from(resumeDocuments)
-        .where(eq(resumeDocuments.userId, userId)),
+        .where(eq(resumeDocuments.userId, userId))
+        .limit(1),
     ]);
 
     const hasCustomApiKey = creds.length > 0;
@@ -80,7 +89,7 @@ export class UsageLimitService {
         .onConflictDoNothing();
 
       [usage] = await db
-        .select()
+        .select(USAGE_QUOTA_COLUMNS)
         .from(userUsageQuotas)
         .where(
           and(

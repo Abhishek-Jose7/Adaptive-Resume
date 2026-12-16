@@ -5,6 +5,7 @@ import { TemplateProps } from "./ClassicAtsTemplate";
 import { shortenProjectDescription, getGroupedSkills, sanitizeBullets } from "@/lib/utils/projectUtils";
 import { formatResumeDateRange, formatResumeDate } from "@/lib/editor/onePageA4Budgeter";
 import { getPageDimensions } from "@/lib/editor/autoFitLadder";
+import { TemplateProfileLink, TemplateProjectUrl } from "./TemplateLinkText";
 
 export function CompactEngineerTemplate({
   doc,
@@ -14,6 +15,7 @@ export function CompactEngineerTemplate({
   marginInches = 0.5,
   onElementClick,
   readOnly = false,
+  linkDisplayMode = "send",
 }: TemplateProps) {
   const { pageWidthPx } = getPageDimensions(doc);
   const handleClick = (section: string, id?: string) => {
@@ -150,15 +152,13 @@ export function CompactEngineerTemplate({
                       )}
                     </div>
                     {proj.url && (
-                      <a
-                        href={proj.url}
-                        target="_blank"
-                        rel="noreferrer"
+                      <TemplateProjectUrl
+                        url={proj.url}
+                        mode={linkDisplayMode}
                         className="font-mono text-[#10241c] hover:underline shrink-0 ml-2"
+                        printClassName="font-mono text-gray-600 shrink-0 ml-2"
                         style={{ fontSize: "0.88em" }}
-                      >
-                        {proj.url}
-                      </a>
+                      />
                     )}
                   </div>
                   {proj.description && (
@@ -294,14 +294,12 @@ export function CompactEngineerTemplate({
             {doc.profile.links.map((link, idx) => (
               <span key={idx}>
                 {idx > 0 && <span className="text-gray-400 mr-2">•</span>}
-                <a
-                  href={link.url}
-                  target="_blank"
-                  rel="noreferrer"
+                <TemplateProfileLink
+                  link={link}
+                  mode={linkDisplayMode}
                   className="hover:underline font-mono"
-                >
-                  {link.label || link.url}
-                </a>
+                  printClassName="font-mono text-gray-700"
+                />
               </span>
             ))}
           </div>

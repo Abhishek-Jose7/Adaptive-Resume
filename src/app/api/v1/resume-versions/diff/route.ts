@@ -20,15 +20,24 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [baseVer] = await db
-      .select()
-      .from(resumeVersions)
-      .where(and(eq(resumeVersions.id, baseVersionId), eq(resumeVersions.userId, userId)));
-
-    const [targetVer] = await db
-      .select()
-      .from(resumeVersions)
-      .where(and(eq(resumeVersions.id, targetVersionId), eq(resumeVersions.userId, userId)));
+    const [[baseVer], [targetVer]] = await Promise.all([
+      db
+        .select({
+          resumeDocJson: resumeVersions.resumeDocJson,
+          versionNumber: resumeVersions.versionNumber,
+        })
+        .from(resumeVersions)
+        .where(and(eq(resumeVersions.id, baseVersionId), eq(resumeVersions.userId, userId)))
+        .limit(1),
+      db
+        .select({
+          resumeDocJson: resumeVersions.resumeDocJson,
+          versionNumber: resumeVersions.versionNumber,
+        })
+        .from(resumeVersions)
+        .where(and(eq(resumeVersions.id, targetVersionId), eq(resumeVersions.userId, userId)))
+        .limit(1),
+    ]);
 
     if (!baseVer || !targetVer) {
       return errorResponse("NOT_FOUND", "One or both resume versions not found", 404);

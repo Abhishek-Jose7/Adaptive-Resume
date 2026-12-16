@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ResumeDoc } from "@/types/resume";
 import { TemplateRenderer } from "@/components/templates/TemplateRenderer";
+import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface ShareModalProps {
   resumeVersionId: string;
@@ -45,10 +46,13 @@ export function ShareModal({ resumeVersionId, isOpen, onClose, previewDoc }: Sha
   const [activeShares, setActiveShares] = useState<ShareRecord[]>([]);
   const [showSnapshotPreview, setShowSnapshotPreview] = useState(false);
 
-  const fetchShares = useCallback(async () => {
+  const requestShares = async (init?: RequestInit) =>
+    fetchWithTimeout("/api/v1/shares", init, 15_000);
+
+  const fetchShares = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch("/api/v1/shares");
-      if (res.ok) {
+      const res = await requestShares({ signal });
+      if (res.ok && !signal?.aborted) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : json.data || [];
         const relevant = list.filter(
@@ -57,17 +61,22 @@ export function ShareModal({ resumeVersionId, isOpen, onClose, previewDoc }: Sha
         setActiveShares(relevant);
       }
     } catch (err) {
-      console.error("Failed to load active shares:", err);
+      if ((err as Error)?.name !== "AbortError") {
+        console.error("Failed to load active shares:", err);
+      }
     }
   }, [resumeVersionId]);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchShares();
-      setGeneratedUrl(null);
-      setCopied(false);
-      setShowSnapshotPreview(false);
-    }
+    if (!isOpen) return;
+    const controller = new AbortController();
+    void fetchShares(controller.signal);
+    setGeneratedUrl(null);
+    setCopied(false);
+    setShowSnapshotPreview(false);
+    return () => {
+      controller.abort();
+    };
   }, [isOpen, fetchShares]);
 
   const redactedPreviewDoc = useMemo(() => {
@@ -92,7 +101,7 @@ export function ShareModal({ resumeVersionId, isOpen, onClose, previewDoc }: Sha
   const handleCreateShare = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/shares", {
+      const res = await requestShares({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -130,7 +139,7 @@ export function ShareModal({ resumeVersionId, isOpen, onClose, previewDoc }: Sha
 
   const handleRevoke = async (id: string) => {
     try {
-      const res = await fetch(`/api/v1/shares/${id}`, { method: "DELETE" });
+      const res = await fetchWithTimeout(`/api/v1/shares/${id}`, { method: "DELETE" }, 15_000);
       if (res.ok) {
         await fetchShares();
       }
