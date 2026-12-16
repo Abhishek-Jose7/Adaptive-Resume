@@ -347,7 +347,8 @@
     color: var(--ink);
   }
 
-  .tab[data-active="true"] {
+  .tab[data-active="true"],
+  .tab[data-state="active"] {
     color: var(--stamp);
     border-bottom-color: var(--stamp);
     font-weight: 600;
@@ -776,7 +777,7 @@ body {
 }
 
 /* Mobile Sidebar & Responsive Shell Fixes */
-@media (max-width: 650px) {
+@media (max-width: 768px) {
   .dashboard,
   .dash-main {
     width: 100% !important;

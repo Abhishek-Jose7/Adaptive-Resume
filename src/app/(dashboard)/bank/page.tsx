@@ -27,7 +27,15 @@ const DuplicateDetectorModal = dynamic(
 );
 const CareerGraphView = dynamic(
   () => import("@/components/career/CareerGraphView").then((m) => m.CareerGraphView),
-  { ssr: false }
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-paper border border-rule rounded-lg p-8 flex flex-col items-center justify-center gap-2 text-graphite">
+        <RefreshCw className="w-5 h-5 animate-spin text-stamp" />
+        <p className="text-xs font-medium">Loading Career Graph…</p>
+      </div>
+    ),
+  }
 );
 const QuantificationAssistantModal = dynamic(
   () => import("@/components/quantification/QuantificationAssistantModal").then((m) => m.QuantificationAssistantModal),
@@ -110,6 +118,12 @@ export default function DataBankPage() {
   }, [vaultEntries, selectedType, searchQuery]);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("view") === "graph") {
+        setViewMode("graph");
+      }
+    }
     const controller = new AbortController();
     void fetchEntries(false, controller.signal);
     return () => {

@@ -270,6 +270,13 @@ describe("Section 18: Advanced Enterprise & Integrity Extensions (v1.2)", () => 
       const updatedGraph = await CareerGraphService.getCareerGraph(testUserId);
       expect(updatedGraph.edges.some((e) => e.id === edge.id)).toBe(true);
 
+      // Query graph via single-pass syncAndGetGraph (used by GET /api/v1/career-graph)
+      const syncedGraph = await CareerGraphService.syncAndGetGraph(testUserId);
+      expect(syncedGraph.nodes.some((n) => n.id === entry.id && n.type === "project")).toBe(true);
+      expect(syncedGraph.nodes.some((n) => n.id === bullet.id && n.type === "achievement_bullet")).toBe(true);
+      expect(syncedGraph.nodes.some((n) => n.id === "go" && n.type === "skill")).toBe(true);
+      expect(syncedGraph.edges.some((e) => e.sourceId === entry.id && e.targetId === bullet.id)).toBe(true);
+
       // Remove edge
       const removed = await CareerGraphService.deleteEdge(testUserId, edge.id);
       expect(removed).toBe(true);

@@ -101,17 +101,19 @@ export class CareerGraphService {
   }
 
   /**
-   * Synchronizes Career Graph edges from the user's existing Data Bank records,
-   * including skill_group memberships and evidenced project/experience mentions.
+   * Synchronizes Career Graph edges from pre-fetched Data Bank tables,
+   * avoiding redundant queries when both syncing and returning the graph.
    */
-  static async syncBankToGraph(userId: string): Promise<number> {
-    const [entries, bullets, facts, existingEdges] = await Promise.all([
-      fetchActiveBankEntries(userId),
-      fetchActiveBullets(userId),
-      fetchUserBulletFacts(userId),
-      fetchCareerGraphEdges(userId),
-    ]);
-
+  private static async syncEdgesFromSnapshot(
+    userId: string,
+    entries: Awaited<ReturnType<typeof fetchActiveBankEntries>>,
+    bullets: Awaited<ReturnType<typeof fetchActiveBullets>>,
+    facts: Awaited<ReturnType<typeof fetchUserBulletFacts>>,
+    existingEdges: Awaited<ReturnType<typeof fetchCareerGraphEdges>>
+  ): Promise<{
+    insertedCount: number;
+    allEdges: Awaited<ReturnType<typeof fetchCareerGraphEdges>>;
+  }> {
     const existingPairKeys = new Set(
       existingEdges.map((e) => `${e.sourceId}::${e.targetId}::${e.relationshipType}`)
     );
@@ -257,7 +259,9 @@ export class CareerGraphService {
       }
     }
 
-    if (edgesToInsert.length === 0) return 0;
+    if (edgesToInsert.length === 0) {
+      return { insertedCount: 0, allEdges: existingEdges };
+    }
 
     // Deduplicate edge IDs in memory before batched insert
     const deduped = Array.from(new Map(edgesToInsert.map((e) => [e.id, e])).values());
@@ -265,9 +269,34 @@ export class CareerGraphService {
       .insert(careerGraphEdges)
       .values(deduped)
       .onConflictDoNothing()
-      .returning({ id: careerGraphEdges.id });
+      .returning(CAREER_GRAPH_EDGE_COLUMNS);
 
-    return inserted.length;
+    return {
+      insertedCount: inserted.length,
+      allEdges: [...existingEdges, ...inserted],
+    };
+  }
+
+  /**
+   * Synchronizes Career Graph edges from the user's existing Data Bank records,
+   * including skill_group memberships and evidenced project/experience mentions.
+   */
+  static async syncBankToGraph(userId: string): Promise<number> {
+    const [entries, bullets, facts, existingEdges] = await Promise.all([
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
+      fetchCareerGraphEdges(userId),
+    ]);
+
+    const { insertedCount } = await this.syncEdgesFromSnapshot(
+      userId,
+      entries,
+      bullets,
+      facts,
+      existingEdges
+    );
+    return insertedCount;
   }
 
   /**
@@ -434,17 +463,12 @@ export class CareerGraphService {
     };
   }
 
-  /**
-   * Retrieves the user's complete Career Graph view for rendering and analysis
-   */
-  static async getGraph(userId: string): Promise<CareerGraphViewData> {
-    const [edges, entries, bullets, facts] = await Promise.all([
-      fetchCareerGraphEdges(userId),
-      fetchActiveBankEntries(userId),
-      fetchActiveBullets(userId),
-      fetchUserBulletFacts(userId),
-    ]);
-
+  private static buildGraphData(
+    edges: Awaited<ReturnType<typeof fetchCareerGraphEdges>>,
+    entries: Awaited<ReturnType<typeof fetchActiveBankEntries>>,
+    bullets: Awaited<ReturnType<typeof fetchActiveBullets>>,
+    facts: Awaited<ReturnType<typeof fetchUserBulletFacts>>
+  ): CareerGraphViewData {
     const nodesMap = new Map<string, GraphNode>();
     const entryTitleById = new Map<string, string>(entries.map((e) => [e.id, e.title]));
     const skillGroupIds = new Set(
@@ -456,6 +480,13 @@ export class CareerGraphService {
         const title = entryTitleById.get(edge.sourceId);
         if (title) linkedCategoryBySkill.set(edge.targetId, title);
       }
+    }
+
+    const bulletsByEntry = new Map<string, typeof bullets>();
+    for (const b of bullets) {
+      const list = bulletsByEntry.get(b.entryId) || [];
+      list.push(b);
+      bulletsByEntry.set(b.entryId, list);
     }
 
     for (const e of entries) {
@@ -507,7 +538,7 @@ export class CareerGraphService {
         }
       }
       if (e.entryType === "skill_group" || e.entryType === "skill") {
-        const entryBullets = bullets.filter((b) => b.entryId === e.id);
+        const entryBullets = bulletsByEntry.get(e.id) || [];
         for (const b of entryBullets) {
           for (const token of this.splitSkillTokens(b.text)) {
             const skillId = token.toLowerCase();
@@ -543,6 +574,42 @@ export class CareerGraphService {
         experienceCount: experiences.length,
       },
     };
+  }
+
+  /**
+   * Single-pass sync + graph projection to cut DB round-trips in half on load.
+   */
+  static async syncAndGetGraph(userId: string): Promise<CareerGraphViewData> {
+    const [entries, bullets, facts, existingEdges] = await Promise.all([
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
+      fetchCareerGraphEdges(userId),
+    ]);
+
+    const { allEdges } = await this.syncEdgesFromSnapshot(
+      userId,
+      entries,
+      bullets,
+      facts,
+      existingEdges
+    );
+
+    return this.buildGraphData(allEdges, entries, bullets, facts);
+  }
+
+  /**
+   * Retrieves the user's complete Career Graph view for rendering and analysis
+   */
+  static async getGraph(userId: string): Promise<CareerGraphViewData> {
+    const [edges, entries, bullets, facts] = await Promise.all([
+      fetchCareerGraphEdges(userId),
+      fetchActiveBankEntries(userId),
+      fetchActiveBullets(userId),
+      fetchUserBulletFacts(userId),
+    ]);
+
+    return this.buildGraphData(edges, entries, bullets, facts);
   }
 
   /**

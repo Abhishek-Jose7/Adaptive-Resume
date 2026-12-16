@@ -8,9 +8,7 @@ export async function GET() {
   if (!userId) return errorResponse("UNAUTHENTICATED", "Sign in required", 401);
 
   try {
-    // Sync any new records and get graph
-    await CareerGraphService.syncBankToGraph(userId);
-    const graph = await CareerGraphService.getGraph(userId);
+    const graph = await CareerGraphService.syncAndGetGraph(userId);
     return successResponse(graph);
   } catch (err: any) {
     return errorResponse("INTERNAL_ERROR", err.message, 500);

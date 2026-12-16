@@ -26,7 +26,12 @@ export function Tabs({
     <TabsPrimitive.Root value={value} onValueChange={onChange} className="product-tabs">
       <TabsPrimitive.List className={`tabbar ${className}`} aria-label="Choose a view">
         {items.map((item) => (
-          <TabsPrimitive.Trigger key={item.id} value={item.id} className="tab">
+          <TabsPrimitive.Trigger
+            key={item.id}
+            value={item.id}
+            className="tab"
+            data-active={value === item.id ? "true" : undefined}
+          >
             {item.label}
             {item.count !== undefined && (
               <span className="font-mono text-[10.5px] text-graphite">{item.count}</span>
