@@ -1,6 +1,15 @@
 import { JDAnalysis, JDKeyword, SeniorityLevel } from "@/types/job";
 import { ResumeDoc } from "@/types/resume";
 import { BankEntry } from "@/types/bank";
+import { matchesTermWithBoundary } from "@/lib/tailoring/projectAngleSelector";
+
+export interface MatchEvidenceDetail {
+  keyword: string;
+  importance: number | string;
+  status: "matched_on_resume" | "in_bank_not_on_resume" | "missing";
+  matchedLocations: string[];
+  bankEvidence: string[];
+}
 
 export interface MatchScoreBreakdown {
   totalScore: number; // 0 to 100
@@ -8,6 +17,7 @@ export interface MatchScoreBreakdown {
   confidence: number;
   isAvailable: boolean;
   unavailableReason?: string;
+  evidenceDetails?: MatchEvidenceDetail[];
   dimensions: {
     mustHaveKeywords: { score: number; max: 30; covered: string[]; missing: string[] };
     niceToHaveKeywords: { score: number; max: 10; covered: string[]; missing: string[] };
@@ -200,27 +210,29 @@ export class MatchScoreEngine {
         : 15;
 
     // 5. Experience / Seniority Alignment (Weight: 10)
-    let candidateSeniority: SeniorityLevel = "mid";
-    const totalExpYears = experiences.length * 2.5;
-    if (totalExpYears >= 8 || fullResumeText.includes("director") || fullResumeText.includes("lead")) {
-      candidateSeniority = "lead";
-    } else if (totalExpYears >= 5 || fullResumeText.includes("senior")) {
-      candidateSeniority = "senior";
-    } else if (totalExpYears <= 2) {
-      candidateSeniority = "entry";
-    }
-
-    let seniorityScore = 7;
+    const candidateSeniority = this.estimateCandidateSeniority(resume, experiences);
     const reqSeniority = jdAnalysis.role.seniority;
+    let seniorityScore = 7;
+
     if (reqSeniority === candidateSeniority) {
       seniorityScore = 10;
     } else if (
+      (reqSeniority === "entry" && candidateSeniority === "intern") ||
+      (reqSeniority === "intern" && candidateSeniority === "entry")
+    ) {
+      seniorityScore = 9;
+    } else if (
       (reqSeniority === "senior" && candidateSeniority === "lead") ||
-      (reqSeniority === "mid" && candidateSeniority === "senior")
+      (reqSeniority === "mid" && (candidateSeniority === "senior" || candidateSeniority === "lead"))
     ) {
       seniorityScore = 10; // Senior enough
-    } else if (reqSeniority === "lead" && candidateSeniority === "entry") {
+    } else if (
+      (reqSeniority === "lead" || reqSeniority === "senior") &&
+      (candidateSeniority === "entry" || candidateSeniority === "intern")
+    ) {
       seniorityScore = 3;
+    } else if (reqSeniority === "mid" && (candidateSeniority === "entry" || candidateSeniority === "intern")) {
+      seniorityScore = 6;
     }
 
     // 6. Skills Evidence and Recency (Weight: 5)
@@ -275,11 +287,14 @@ export class MatchScoreEngine {
         parseabilityScore
     );
 
+    const evidenceDetails = this.buildExplainableEvidence(resume, jdAnalysis.keywords, bankEntries);
+
     return {
       totalScore,
       scoringVersion: "1.0",
       confidence: jdAnalysis.confidence,
       isAvailable: true,
+      evidenceDetails,
       dimensions: {
         mustHaveKeywords: {
           score: mustHaveScore,
@@ -328,26 +343,133 @@ export class MatchScoreEngine {
   /**
    * Helper to check if a keyword or synonym is covered in resume text and grounded in Data Bank
    */
+  private static estimateCandidateSeniority(
+    resume: ResumeDoc,
+    experiences: NonNullable<ResumeDoc["experience"]> = []
+  ): SeniorityLevel {
+    const profileText = `${resume.profile?.headline || ""} ${resume.profile?.summary || ""}`.toLowerCase();
+    const isActiveStudent =
+      /\b(?:student|b\.?e\.?|b\.?tech|bachelor|undergraduate|expected\s+20\d\d|pursuing)\b/i.test(
+        `${profileText} ${(resume.education || []).map((ed) => `${ed.degree} ${ed.endDate || ""}`).join(" ")}`
+      );
+
+    // Compute union-merged tenure months so parallel club roles & internships never inflate years
+    const intervals: Array<[number, number]> = [];
+    const nowMs = Date.now();
+    for (const exp of experiences) {
+      const startMs = exp.startDate ? Date.parse(exp.startDate) : NaN;
+      if (Number.isNaN(startMs)) continue;
+      let endMs = exp.endDate ? Date.parse(exp.endDate) : NaN;
+      if (Number.isNaN(endMs) || exp.isCurrent) endMs = Math.max(nowMs, startMs);
+      // Cap future-dated planned internships reasonably to avoid distorting seniority
+      const cappedEnd = Math.min(endMs, nowMs + 30 * 86400_000);
+      if (cappedEnd >= startMs) intervals.push([startMs, cappedEnd]);
+    }
+    intervals.sort((a, b) => a[0] - b[0]);
+    let mergedMs = 0;
+    let curStart = -1;
+    let curEnd = -1;
+    for (const [s, e] of intervals) {
+      if (curStart === -1) {
+        curStart = s;
+        curEnd = e;
+      } else if (s <= curEnd) {
+        curEnd = Math.max(curEnd, e);
+      } else {
+        mergedMs += curEnd - curStart;
+        curStart = s;
+        curEnd = e;
+      }
+    }
+    if (curStart !== -1) mergedMs += curEnd - curStart;
+
+    const totalExpYears =
+      intervals.length > 0 ? mergedMs / (365.25 * 86400_000) : experiences.length * 1.2;
+
+    const titleText = experiences.map((e) => e.position || "").join(" ");
+    const hasSeniorRole = /\b(?:senior|staff|principal|engineering manager|vp|director)\b/i.test(titleText);
+    const hasInternOnly =
+      experiences.length > 0 &&
+      experiences.every((e) => /\b(?:intern|associate|student|trainee|volunteer|council|club)\b/i.test(e.position || ""));
+
+    if (hasSeniorRole && totalExpYears >= 6 && !isActiveStudent) return "lead";
+    if ((hasSeniorRole || totalExpYears >= 4.5) && !isActiveStudent) return "senior";
+    if (isActiveStudent && (hasInternOnly || totalExpYears < 2.2)) return "intern";
+    if (totalExpYears <= 2.0) return "entry";
+    return "mid";
+  }
+
+  private static buildExplainableEvidence(
+    resume: ResumeDoc,
+    keywords: JDKeyword[],
+    bankEntries: BankEntry[]
+  ): MatchEvidenceDetail[] {
+    const sections: Array<{ label: string; text: string }> = [
+      { label: "Summary", text: resume.profile?.summary || "" },
+      ...(resume.experience || []).map((e) => ({
+        label: `Experience: ${e.position} @ ${e.company}`,
+        text: `${e.position} ${e.company} ${(e.bullets || []).map((b) => b.text).join(" ")}`,
+      })),
+      ...(resume.projects || []).map((p) => ({
+        label: `Project: ${p.name}`,
+        text: `${p.name} ${p.description || ""} ${(p.bullets || []).map((b) => b.text).join(" ")}`,
+      })),
+      { label: "Skills", text: (resume.skills || []).map((s) => s.name).join(" ") },
+    ];
+
+    return keywords
+      .filter((kw) => kw.userOverride !== "removed")
+      .map((kw) => {
+        const terms = [kw.canonical, ...(kw.synonyms || [])].filter(Boolean);
+        const matchedLocations = sections
+          .filter((sec) => terms.some((t) => matchesTermWithBoundary(sec.text, t)))
+          .map((sec) => sec.label);
+
+        const bankEvidence = bankEntries
+          .filter((entry) => {
+            const entryText = `${entry.title || ""} ${entry.descriptionContext || ""} ${(entry.bullets || []).map((b) => b.text).join(" ")}`;
+            return terms.some((t) => matchesTermWithBoundary(entryText, t));
+          })
+          .map((entry) => entry.title || entry.entryType)
+          .slice(0, 4);
+
+        const status: MatchEvidenceDetail["status"] =
+          matchedLocations.length > 0
+            ? "matched_on_resume"
+            : bankEvidence.length > 0
+              ? "in_bank_not_on_resume"
+              : "missing";
+
+        return {
+          keyword: kw.canonical,
+          importance: kw.importance,
+          status,
+          matchedLocations,
+          bankEvidence,
+        };
+      });
+  }
+
   private static isKeywordCovered(
     keyword: JDKeyword,
     resumeText: string,
     bankKeywords: Set<string>
   ): boolean {
     const canonical = keyword.canonical.toLowerCase();
-    const inResume =
-      resumeText.includes(canonical) ||
-      keyword.synonyms.some((s) => resumeText.includes(s.toLowerCase()));
+    const terms = [keyword.canonical, ...(keyword.synonyms || [])].filter(Boolean);
+    const inResume = terms.some((term) => matchesTermWithBoundary(resumeText, term));
 
     if (!inResume) return false;
 
-    // Grounding check: Must be in bank or confirmed by user override
+    // Grounding check: Must be in bank or confirmed by user override (empty bank allows self-contained docs)
     if (keyword.userOverride === "promoted") {
       return true;
     }
 
+    const bankJoined = Array.from(bankKeywords).join(" ");
     const inBank =
       bankKeywords.has(canonical) ||
-      keyword.synonyms.some((s) => bankKeywords.has(s.toLowerCase()));
+      terms.some((term) => bankKeywords.has(term.toLowerCase()) || matchesTermWithBoundary(bankJoined, term));
 
     return inBank;
   }

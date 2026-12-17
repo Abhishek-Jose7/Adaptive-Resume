@@ -591,6 +591,7 @@ export function extractRoleTitleFromJd(rawText: string): string {
   }
 
   const inlinePatterns: RegExp[] = [
+    /^\s*([A-Z][A-Za-z0-9/+&-]+(?:\s+[A-Za-z0-9/+&-]+){0,5}\s+(?:Intern|Internship|Engineer|Developer|Researcher|Scientist|Analyst|Architect|Designer|Manager|Lead|Specialist|Coordinator)(?:\s+Intern)?)\s*(?:[.|—–-]|$)/,
     /(?:^|[.\r\n]\s*)(?:A|An|The)\s+([A-Z][A-Za-z0-9/+&-]+(?:\s+[A-Z][A-Za-z0-9/+&-]+){0,5}\s+(?:Engineer|Developer|Researcher|Scientist|Analyst|Architect|Designer|Manager|Lead|Specialist|Coordinator)(?:\s+Intern)?)\s+(?:works|builds|leads|owns|designs|helps|drives|writes|is\s+responsible)\b/m,
     /(?:^|[.\r\n]\s*)(?:as\s+(?:a|an|our)|join\s+(?:us|our\s+team|[A-Z][A-Za-z0-9&. ]{1,25})\s+as\s+(?:a|an|our))\s+([A-Z][A-Za-z0-9/+& -]{2,50}?)(?=[,;.]|\s+(?:you|we|who|to|in|on|at|across|working)\b)/im,
     /(?:considered for|applying for|apply for|hiring for|openings? for)\s+(?:an?\s+)?([A-Z][A-Za-z0-9/+& -]{2,50}?)\s+(?:positions?|roles?|openings?|internships?)\b/i,

@@ -182,6 +182,56 @@ function renderSinglePdfAttempt(
     y += headingPt * preset.lineGap * 0.96;
   };
 
+  const protectCompoundTokens = (text: string): string =>
+    text
+      .replace(/\b([A-Za-z0-9-]+)\s+(\d+(?:\.\d+)+)\b/g, "$1\u00A0$2")
+      .replace(/\b(Cloudflare)\s+(Workers|D1|R2|Queues|Pages)\b/gi, "$1\u00A0$2")
+      .replace(/\b(Cloud)\s+(SQL)\b/gi, "$1\u00A0$2")
+      .replace(/\b(Machine|Deep)\s+(Learning)\b/gi, "$1\u00A0$2");
+
+  const splitAtomicText = (rawText: string, maxWidth: number): string[] => {
+    const protectedText = protectCompoundTokens(rawText);
+    if (protectedText.includes(" | ")) {
+      const segments = protectedText
+        .split(/\s*\|\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const lines: string[] = [];
+      let current = "";
+      for (const seg of segments) {
+        const candidate = current ? `${current} | ${seg}` : seg;
+        if (pdf.getTextWidth(candidate) <= maxWidth || !current) {
+          current = candidate;
+        } else {
+          lines.push(current);
+          current = seg;
+        }
+      }
+      if (current) lines.push(current);
+      // Avoid lonely 1-token short orphans (e.g. a single <=8 char item alone on final line)
+      if (lines.length >= 2 && lines[lines.length - 1].length <= 8 && !lines[lines.length - 1].includes("|")) {
+        const last = lines.pop()!;
+        lines[lines.length - 1] = `${lines[lines.length - 1]} | ${last}`;
+      }
+      return lines;
+    }
+
+    const words = protectedText.split(/ +/);
+    const lines: string[] = [];
+    let current = "";
+    for (const w of words) {
+      const candidate = current ? `${current} ${w}` : w;
+      if (pdf.getTextWidth(candidate) <= maxWidth || !current) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = w;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  };
+
   const drawWrappedLines = (
     text: string,
     opts: {
@@ -199,8 +249,7 @@ function renderSinglePdfAttempt(
     pdf.setFont("times", opts.bold ? "bold" : opts.italic ? "italic" : "normal");
     pdf.setFontSize(opts.fontSize);
     if (opts.color) pdf.setTextColor(opts.color[0], opts.color[1], opts.color[2]);
-    const rawLines = pdf.splitTextToSize(cleanText, opts.maxWidth) as string[];
-    const lines = rawLines.filter((l) => l.trim().length > 0);
+    const lines = splitAtomicText(cleanText, opts.maxWidth).filter((l) => l.trim().length > 0);
     const lineStep = opts.fontSize * preset.lineGap;
     for (let i = 0; i < lines.length; i++) {
       if (!ensureSpace(lineStep)) break;
@@ -274,15 +323,20 @@ function renderSinglePdfAttempt(
       return;
     }
 
+    const protectedBody = protectCompoundTokens(bodyText);
     const remainingWidthLine1 = Math.max(40, opts.maxWidth - prefixWidth);
     pdf.setFont("times", opts.bodyStyle);
     pdf.setFontSize(opts.fontSize);
 
-    const words = bodyText.split(/\s+/);
+    const units = protectedBody.includes(" | ")
+      ? protectedBody.split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean)
+      : protectedBody.split(/ +/);
+    const joiner = protectedBody.includes(" | ") ? " | " : " ";
+
     let line1Body = "";
     let idx = 0;
-    while (idx < words.length) {
-      const candidate = line1Body ? `${line1Body} ${words[idx]}` : words[idx];
+    while (idx < units.length) {
+      const candidate = line1Body ? `${line1Body}${joiner}${units[idx]}` : units[idx];
       if (pdf.getTextWidth(candidate) <= remainingWidthLine1 || !line1Body) {
         if (pdf.getTextWidth(candidate) > remainingWidthLine1 && !line1Body) {
           break;
@@ -314,7 +368,7 @@ function renderSinglePdfAttempt(
     }
     y += lineStep;
 
-    const restBody = words.slice(idx).join(" ").trim();
+    const restBody = units.slice(idx).join(joiner).trim();
     if (restBody) {
       drawWrappedLines(restBody, {
         x: opts.x,
@@ -339,8 +393,11 @@ function renderSinglePdfAttempt(
     pdf.setFont("times", "bold");
     pdf.setFontSize(preset.basePt + 0.3);
     pdf.setTextColor(31, 41, 55);
-    pdf.text(headline, pageWidthPt / 2, y, { align: "center" });
-    y += 12.5;
+    const headlineLines = pdf.splitTextToSize(headline, Math.max(120, contentWidth - 20)) as string[];
+    for (let hIdx = 0; hIdx < headlineLines.length; hIdx++) {
+      pdf.text(headlineLines[hIdx], pageWidthPt / 2, y, { align: "center" });
+      y += hIdx < headlineLines.length - 1 ? (preset.basePt + 0.3) * 1.2 : 12.5;
+    }
   }
 
   const contactEntries: Array<{ text: string; url?: string }> = [];
@@ -505,25 +562,42 @@ function renderSinglePdfAttempt(
         });
 
         pdf.setFont("times", "bold");
-        pdf.setFontSize(preset.basePt + 0.15);
-        pdf.setTextColor(15, 23, 42);
-        pdf.text(exp.position || "", preset.margin, y);
+        pdf.setFontSize(bodyPt - 0.15);
+        const dateWidth = dateStr ? pdf.getTextWidth(dateStr) : 0;
+        const posMaxWidth = dateWidth > 0 ? Math.max(120, contentWidth - dateWidth - 14) : contentWidth;
 
         pdf.setFont("times", "bold");
-        pdf.setFontSize(bodyPt - 0.15);
-        pdf.setTextColor(31, 41, 55);
-        pdf.text(dateStr, pageWidthPt - preset.margin, y, { align: "right" });
-        y += (preset.basePt + 0.15) * preset.lineGap;
+        pdf.setFontSize(preset.basePt + 0.15);
+        pdf.setTextColor(15, 23, 42);
+        const posLines = pdf.splitTextToSize(exp.position || "", posMaxWidth) as string[];
+        if (dateStr) {
+          pdf.setFont("times", "bold");
+          pdf.setFontSize(bodyPt - 0.15);
+          pdf.setTextColor(31, 41, 55);
+          pdf.text(dateStr, pageWidthPt - preset.margin, y, { align: "right" });
+        }
+        pdf.setFont("times", "bold");
+        pdf.setFontSize(preset.basePt + 0.15);
+        pdf.setTextColor(15, 23, 42);
+        for (const pLine of posLines) {
+          pdf.text(pLine, preset.margin, y);
+          y += (preset.basePt + 0.15) * preset.lineGap;
+        }
 
         if (exp.company || exp.location) {
           pdf.setFont("times", "italic");
           pdf.setFontSize(bodyPt);
+          const locWidth = exp.location ? pdf.getTextWidth(exp.location) : 0;
+          const compMaxWidth = locWidth > 0 ? Math.max(120, contentWidth - locWidth - 14) : contentWidth;
           pdf.setTextColor(55, 65, 81);
-          pdf.text(exp.company || "", preset.margin, y);
           if (exp.location) {
             pdf.text(exp.location, pageWidthPt - preset.margin, y, { align: "right" });
           }
-          y += bodyPt * preset.lineGap;
+          const compLines = pdf.splitTextToSize(exp.company || "", compMaxWidth) as string[];
+          for (const cLine of compLines.length ? compLines : [""]) {
+            if (cLine) pdf.text(cLine, preset.margin, y);
+            y += bodyPt * preset.lineGap;
+          }
         }
 
         for (const b of sanitizeBullets(exp.bullets)) {
@@ -563,9 +637,11 @@ function renderSinglePdfAttempt(
         const cleanProjBullets = sanitizeBullets(proj.bullets);
         const firstBullet = cleanProjBullets[0]?.text || "";
         const hasStackBullet = isPipeTechLine(firstBullet);
-        const stackLine = hasStackBullet
+        const rawStackLine = hasStackBullet
           ? firstBullet.replace(/\.$/, "")
           : shortenProjectDescription(proj.description) || proj.role || "";
+        const stackLine = (rawStackLine.includes("|") ? rawStackLine.replace(/\.$/, "").trim() : rawStackLine)
+          .replace(/\b([A-Za-z0-9-]+) (\d+(?:\.\d+)+)\b/g, "$1\u00A0$2");
         const displayBullets = hasStackBullet ? cleanProjBullets.slice(1) : cleanProjBullets;
 
         const formattedProjUrl = proj.url ? formatProjectUrlForExport(proj.url, mode) : null;
@@ -588,11 +664,28 @@ function renderSinglePdfAttempt(
               pdf.setTextColor(71, 85, 105);
               pdf.text(formattedProjUrl.displayText, linkX, y);
             }
-            titleMaxWidth = Math.max(contentWidth * 0.5, contentWidth - linkW - 10);
+            titleMaxWidth = Math.max(contentWidth * 0.5, contentWidth - linkW - 14);
           }
         }
 
-        if (stackLine) {
+        if (stackLine && formattedProjUrl) {
+          // Put project title + right-aligned URL on line 1 (guaranteed zero collision),
+          // and draw the atomic tech stack cleanly on line 2 across full contentWidth.
+          drawWrappedLines(proj.name, {
+            x: preset.margin,
+            maxWidth: titleMaxWidth,
+            fontSize: preset.basePt + 0.1,
+            bold: true,
+            color: [15, 23, 42],
+          });
+          drawWrappedLines(stackLine, {
+            x: preset.margin,
+            maxWidth: contentWidth,
+            fontSize: bodyPt - 0.15,
+            italic: true,
+            color: [55, 65, 81],
+          });
+        } else if (stackLine) {
           drawMixedWrappedLine({
             x: preset.margin,
             maxWidth: titleMaxWidth,
@@ -652,22 +745,33 @@ function renderSinglePdfAttempt(
         });
 
         pdf.setFont("times", "bold");
-        pdf.setFontSize(preset.basePt + 0.1);
-        pdf.setTextColor(15, 23, 42);
-        pdf.text(edu.institution || "", preset.margin, y);
+        pdf.setFontSize(bodyPt - 0.1);
+        const eduDateW = dateRange ? pdf.getTextWidth(dateRange) : 0;
+        const instMaxW = eduDateW > 0 ? Math.max(120, contentWidth - eduDateW - 14) : contentWidth;
+
+        if (dateRange) {
+          pdf.setTextColor(31, 41, 55);
+          pdf.text(dateRange, pageWidthPt - preset.margin, y, { align: "right" });
+        }
 
         pdf.setFont("times", "bold");
-        pdf.setFontSize(bodyPt - 0.1);
-        pdf.setTextColor(31, 41, 55);
-        pdf.text(dateRange, pageWidthPt - preset.margin, y, { align: "right" });
-        y += (preset.basePt + 0.1) * preset.lineGap;
+        pdf.setFontSize(preset.basePt + 0.1);
+        pdf.setTextColor(15, 23, 42);
+        const instLines = pdf.splitTextToSize(edu.institution || "", instMaxW) as string[];
+        for (const iLine of instLines.length ? instLines : [""]) {
+          if (iLine) pdf.text(iLine, preset.margin, y);
+          y += (preset.basePt + 0.1) * preset.lineGap;
+        }
 
         const deg = `${edu.degree || "Degree"}${edu.field ? ` — ${edu.field}` : ""}`;
-        pdf.setFont("times", "italic");
-        pdf.setFontSize(bodyPt);
-        pdf.setTextColor(31, 41, 55);
-        pdf.text(deg, preset.margin, y);
-        y += bodyPt * preset.lineGap;
+        drawWrappedLines(deg, {
+          x: preset.margin,
+          maxWidth: contentWidth,
+          fontSize: bodyPt,
+          italic: true,
+          color: [31, 41, 55],
+        });
+        y += 2;
       }
     },
     certifications: () => {

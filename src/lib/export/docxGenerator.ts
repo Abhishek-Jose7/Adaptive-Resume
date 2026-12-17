@@ -7,6 +7,7 @@ import {
   Packer,
   AlignmentType,
   BorderStyle,
+  TabStopType,
 } from "docx";
 import { ResumeDoc } from "@/types/resume";
 import { shortenProjectDescription, getGroupedSkills } from "@/lib/utils/projectUtils";
@@ -162,11 +163,14 @@ export class DocxGenerator {
       }
     }
 
+    const rightTabTwips = normalized.pageSize === "A4" ? 9638 : 10080;
+
     const addSectionHeader = (title: string) => {
       paragraphs.push(
         new Paragraph({
           spacing: { before: 200, after: 100 },
           heading: HeadingLevel.HEADING_2,
+          keepNext: true,
           border: {
             bottom: {
               color: "333333",
@@ -216,6 +220,8 @@ export class DocxGenerator {
           paragraphs.push(
             new Paragraph({
               spacing: { before: 120, after: 40 },
+              keepNext: true,
+              tabStops: [{ type: TabStopType.RIGHT, position: rightTabTwips }],
               children: [
                 new TextRun({ text: `${exp.position}`, bold: true, size: 21, font: "Calibri" }),
                 new TextRun({
@@ -247,6 +253,8 @@ export class DocxGenerator {
           paragraphs.push(
             new Paragraph({
               spacing: { before: 80, after: 40 },
+              keepNext: true,
+              tabStops: [{ type: TabStopType.RIGHT, position: rightTabTwips }],
               children: [
                 new TextRun({ text: edu.degree || "Degree", bold: true, size: 20, font: "Calibri" }),
                 new TextRun({ text: edu.field ? ` in ${edu.field}` : "", bold: true, size: 20, font: "Calibri" }),
@@ -300,17 +308,17 @@ export class DocxGenerator {
         for (const proj of normalized.projects) {
           const firstBullet = proj.bullets?.[0]?.text || "";
           const hasStackBullet = isPipeTechStackLine(firstBullet);
-          const stackLine = hasStackBullet
+          const rawStack = hasStackBullet
             ? firstBullet.replace(/\.$/, "")
-            : proj.description
-              ? shortenProjectDescription(proj.description) || proj.description
-              : "";
-          const displayBullets = hasStackBullet ? proj.bullets.slice(1) : proj.bullets || [];
+            : shortenProjectDescription(proj.description) || proj.role || "";
+          const stackLine = (rawStack.includes("|") ? rawStack.replace(/\.$/, "").trim() : rawStack)
+            .replace(/\b([A-Za-z0-9-]+)\s+(\d+(?:\.\d+)+)\b/g, "$1\u00A0$2");
+          const displayBullets = hasStackBullet ? (proj.bullets || []).slice(1) : proj.bullets || [];
 
           const formattedProjUrl = proj.url ? formatProjectUrlForExport(proj.url, mode) : null;
           const projLinkRuns: Array<TextRun | ExternalHyperlink> = [];
           if (formattedProjUrl) {
-            projLinkRuns.push(new TextRun({ text: "  —  ", size: 18, color: "666666", font: "Calibri" }));
+            projLinkRuns.push(new TextRun({ text: "\t", size: 18, color: "666666", font: "Calibri" }));
             if (mode === "send") {
               projLinkRuns.push(
                 new ExternalHyperlink({
@@ -340,7 +348,9 @@ export class DocxGenerator {
 
           paragraphs.push(
             new Paragraph({
-              spacing: { before: 100, after: 40 },
+              spacing: { before: 100, after: stackLine ? 20 : 40 },
+              keepNext: true,
+              tabStops: [{ type: TabStopType.RIGHT, position: rightTabTwips }],
               children: [
                 new TextRun({ text: proj.name, bold: true, size: 20, font: "Calibri" }),
                 ...(proj.role
@@ -354,7 +364,8 @@ export class DocxGenerator {
             paragraphs.push(
               new Paragraph({
                 spacing: { after: 40 },
-                children: [new TextRun({ text: stackLine, size: 20, font: "Calibri" })],
+                keepNext: true,
+                children: [new TextRun({ text: stackLine, italics: true, color: "374151", size: 19, font: "Calibri" })],
               })
             );
           }

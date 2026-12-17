@@ -9,6 +9,8 @@ import {
   ResumeBulletDoc,
 } from "@/types/resume";
 import { consolidateAwardsForDisplay } from "@/lib/tailoring/projectAngleSelector";
+import { isSoftOrGenericSkillFluff, organizeAndPrioritizeResumeSkills } from "@/lib/services/portfolioSkillGrouping";
+import { sanitizeProfileHeadline } from "@/lib/tailoring/contentIntelligence";
 import { sanitizeBullets } from "@/lib/utils/projectUtils";
 import { extractAndNormalizeLinks, normalizeExternalUrl } from "@/lib/export/linkUtils";
 
@@ -226,19 +228,55 @@ export function normalizeResumeForExport(doc: ResumeDoc): NormalizedExportResume
     ...extraSections.map((s) => s.type).filter((t) => !themeOrder.includes(t)),
   ];
 
+  const cleanHeadline = sanitizeProfileHeadline(profile.headline) || undefined;
+  const cleanSummary = (profile.summary || "")
+    .replace(/https?:\/\/[^\s|,;]+/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim() || undefined;
+
+  const expEvidenceTexts = experiences.map(
+    (e) => `${e.position} ${e.company} ${(e.bullets || []).map((b) => b.text).join(" ")}`
+  );
+  const projEvidenceTexts = projects.map(
+    (p) => `${p.name} ${p.description || ""} ${(p.bullets || []).map((b) => b.text).join(" ")}`
+  );
+  const hasMixedDbAndTools = skills.some(
+    (s) =>
+      /database/i.test(s.category || "") &&
+      /\b(?:git|github|gitlab|playwright|selenium|jest|vitest|pytest|docker)\b/i.test(s.name)
+  );
+  const hasMarkupInLanguages = skills.some(
+    (s) => /language/i.test(s.category || "") && /\b(?:html|css)\b/i.test(s.name)
+  );
+  const needsSkillReorganization =
+    skills.length > 0 &&
+    (skills.every((s) => !s.category) ||
+      skills.some((s) => isSoftOrGenericSkillFluff(s.name)) ||
+      skills.some((s) => /soft skills?/i.test(s.category || "")) ||
+      hasMixedDbAndTools ||
+      hasMarkupInLanguages);
+
+  const normalizedSkills = needsSkillReorganization
+    ? organizeAndPrioritizeResumeSkills({
+        rawSkills: skills,
+        experienceTexts: expEvidenceTexts,
+        projectTexts: projEvidenceTexts,
+      }).map((s) => ({ name: s.name, category: s.category }))
+    : skills;
+
   return {
     candidateName,
-    headline: profile.headline,
+    headline: cleanHeadline,
     email: profile.email,
     phone: profile.phone,
     location: profile.location,
     links: extractAndNormalizeLinks(doc),
-    summary: isSectionVisible(doc, ["profile"]) ? profile.summary : undefined,
+    summary: isSectionVisible(doc, ["profile"]) ? cleanSummary : undefined,
     pageSize,
     orderedSectionTypes: allCandidateTypes,
     experiences,
     educations,
-    skills,
+    skills: normalizedSkills.length > 0 ? normalizedSkills : skills,
     projects,
     certifications,
     awards,

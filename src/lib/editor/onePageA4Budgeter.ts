@@ -152,12 +152,21 @@ export function getA4TargetUnits(doc: Pick<ResumeDoc, "template">): number {
  * - Prioritizes technical/measured experience bullets & user project confidence rank
  * - Retains Professional Summary, Skills at top, 3 projects (when space allows), and awards/certifications
  */
+export type ResumeDensityStyle = "concise" | "detailed";
+
 export function budgetResumeForOnePageA4(
   inputDoc: ResumeDoc,
-  options?: { jdKeywords?: string[]; preserveOrder?: boolean }
+  options?: { jdKeywords?: string[]; preserveOrder?: boolean; densityStyle?: ResumeDensityStyle }
 ): ResumeDoc {
   const isDenseTemplate = inputDoc.template?.id === "dense-single-page";
-  const targetUnits = getA4TargetUnits(inputDoc);
+  const densityStyle: ResumeDensityStyle =
+    options?.densityStyle ||
+    ((inputDoc.metadata as unknown as { densityStyle?: ResumeDensityStyle })?.densityStyle === "detailed"
+      ? "detailed"
+      : "concise");
+  const baseTargetUnits = getA4TargetUnits(inputDoc);
+  const targetUnits =
+    densityStyle === "detailed" ? Math.round(baseTargetUnits * 1.18) : baseTargetUnits;
   const preserveManualOrder =
     Boolean(options?.preserveOrder) || Boolean(inputDoc.metadata?.preserveManualOrder);
 
@@ -166,33 +175,42 @@ export function budgetResumeForOnePageA4(
         ...inputDoc,
         page: {
           size: inputDoc.page?.size || "A4",
-          targetPages: 1,
+          targetPages: densityStyle === "detailed" ? Math.max(1, inputDoc.page?.targetPages || 1) : 1,
         },
       }
     : sortResumeDocChronologically({
         ...inputDoc,
         page: {
           size: inputDoc.page?.size || "A4",
-          targetPages: 1,
+          targetPages: densityStyle === "detailed" ? Math.max(1, inputDoc.page?.targetPages || 1) : 1,
         },
       });
 
   const jdKeywords = extractCanonicalJdKeywords(options?.jdKeywords || []);
 
-  // Drop redundant summary only when it literally duplicates the headline
-  const headline = (ordered.profile?.headline || "").trim();
-  const summary = (ordered.profile?.summary || "").trim();
+  // Drop redundant summary only when it literally duplicates the headline; sanitize URLs from headline
+  const headline = (ordered.profile?.headline || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^(?:https?:\/\/|www\.|github\.com\/|linkedin\.com\/)/i.test(l))
+    .join(" ")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  const summary = (ordered.profile?.summary || "").replace(/https?:\/\/\S+/gi, "").trim();
   const cleanedSummary =
     summary && headline && summary.toLowerCase() === headline.toLowerCase()
       ? ""
       : summary;
 
   const coveredExpTexts: string[] = [];
+  const primaryExpCap = densityStyle === "detailed" ? 4 : isDenseTemplate ? 4 : 3;
+  const secondaryExpCap = densityStyle === "detailed" ? 3 : isDenseTemplate ? 3 : 2;
   let experience: ResumeExperience[] = (ordered.experience || []).slice(0, 3).map((e, idx) => {
     const picked = selectExperienceBulletsForRole({
       bullets: cleanBulletWhitespace(e.bullets || []),
       jdKeywords,
-      maxBullets: isDenseTemplate ? (idx <= 1 ? 4 : 3) : idx <= 1 ? 3 : 2,
+      maxBullets: idx <= 1 ? primaryExpCap : secondaryExpCap,
       avoidCoveredTexts: idx > 0 ? [...coveredExpTexts] : undefined,
     });
     coveredExpTexts.push(...picked.map((b) => b.text));

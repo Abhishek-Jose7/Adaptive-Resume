@@ -1,10 +1,20 @@
+import type { BankEntry } from "@/types/bank";
+import type { JDAnalysis } from "@/types/job";
 import { ResumeDoc, QualityGateAuditResult } from "@/types/resume";
 import { CanaryDetector } from "../intelligence/canaryDetector";
+import { classifyResumeSkillCategory, isSoftOrGenericSkillFluff } from "../services/portfolioSkillGrouping";
+import { ResumeQualityScorer } from "../scoring/resumeQualityScorer";
+import { containsGenericMotivationalSummary } from "../tailoring/contentIntelligence";
+import { TruthBoundValidator } from "../tailoring/truthBoundValidator";
 
 export interface QualityGateAuditOptions {
   jdText?: string;
+  jdAnalysis?: JDAnalysis | null;
+  jdMatchScore?: number | null;
   targetJobKeywords?: string[];
   quarantinedKeywords?: string[];
+  bankEntries?: BankEntry[];
+  previousVersions?: ResumeDoc[];
 }
 
 export class ResumeQualityGateService {
@@ -320,6 +330,92 @@ export class ResumeQualityGateService {
       passedChecks.push("Canary Trap Shield: Clean. No recruiter honey-pot traps or decoy keywords detected on resume");
     }
 
+    // 4. Content Hygiene, Skills Classification & Claim/Version Integrity Audit
+    if (profile.headline && /https?:\/\/|github\.com\/|linkedin\.com\//i.test(profile.headline)) {
+      warnings.push({
+        rule: "RAW_URL_IN_HEADLINE",
+        message: "Profile headline embeds raw URL text beside header links.",
+        section: "Profile",
+      });
+    }
+
+    if (containsGenericMotivationalSummary(profile.summary)) {
+      warnings.push({
+        rule: "GENERIC_MOTIVATIONAL_SUMMARY",
+        message: "Profile summary uses generic motivational language instead of role-specific engineering evidence.",
+        section: "Profile",
+      });
+    }
+
+    const docSkills = (doc.skills || [])
+      .map((s: any) =>
+        typeof s === "string"
+          ? { name: s, category: undefined }
+          : { name: s?.name || s?.skill || "", category: s?.category }
+      )
+      .filter((s) => Boolean(s.name));
+    const fluffSkills = docSkills.filter((s) => isSoftOrGenericSkillFluff(s.name));
+    if (fluffSkills.length > 0) {
+      warnings.push({
+        rule: "SOFT_SKILL_FLUFF_IN_TECHNICAL_SKILLS",
+        message: `Soft-skill traits (${fluffSkills.map((s) => s.name).slice(0, 3).join(", ")}) weaken the Technical Skills section.`,
+        section: "Skills",
+      });
+    }
+    if (docSkills.some((s) => /language/i.test(s.category || "") && classifyResumeSkillCategory(s.name) === "Frontend Development")) {
+      warnings.push({
+        rule: "MARKUP_LISTED_AS_LANGUAGE",
+        message: "Markup/styling technologies (e.g., HTML/CSS) should be placed under Frontend Development instead of Programming Languages.",
+        section: "Skills",
+      });
+    }
+
+    const factualAudit = TruthBoundValidator.auditDocumentIntegrity(
+      doc,
+      options?.bankEntries || [],
+      { previousVersions: options?.previousVersions }
+    );
+
+    for (const conflict of factualAudit.versionContradictions) {
+      criticalErrors.push({
+        rule: conflict.rule,
+        message: conflict.message,
+        section: conflict.section,
+      });
+    }
+    for (const ungrounded of factualAudit.ungroundedBullets) {
+      criticalErrors.push({
+        rule: "UNGROUNDED_METRIC_CLAIM",
+        message: ungrounded.reason,
+        section: ungrounded.section,
+      });
+    }
+    for (const unverifiedSkill of factualAudit.ungroundedSkills) {
+      warnings.push({
+        rule: "UNVERIFIED_SKILL_NOT_IN_BANK",
+        message: `Skill "${unverifiedSkill}" is listed on the resume but lacks supporting Career Data Bank evidence.`,
+        section: "Skills",
+      });
+    }
+    for (const dup of factualAudit.duplicateBullets) {
+      warnings.push({
+        rule: "DUPLICATE_ACHIEVEMENT_WITHIN_ENTRY",
+        message: `Near-duplicate bullets detected in ${dup.section}. Consolidate to save space.`,
+        section: dup.section,
+      });
+    }
+
+    const qualityEvaluation = ResumeQualityScorer.evaluate(doc, {
+      jdAnalysis: options?.jdAnalysis,
+      jdMatchScore: options?.jdMatchScore,
+      bankEntries: options?.bankEntries,
+      ungroundedClaims: [
+        ...factualAudit.ungroundedSkills,
+        ...factualAudit.ungroundedBullets.map((u) => u.reason),
+      ],
+      versionContradictions: factualAudit.versionContradictions.map((v) => v.message),
+    });
+
     // Calculate score
     const penalty = criticalErrors.length * 25 + warnings.length * 5;
     const score = Math.max(0, 100 - penalty);
@@ -333,6 +429,7 @@ export class ResumeQualityGateService {
       criticalErrors,
       warnings,
       passedChecks,
+      qualityEvaluation,
       pdfBinaryValid: true,
       docxBinaryValid: true,
     } as any;

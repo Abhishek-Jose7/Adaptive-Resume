@@ -52,3 +52,6 @@ Thumbs.db
 # Generated TypeScript / Next.js files
 *.tsbuildinfo
 /next-env.d.ts
+
+# Personal candidate resume PDF artifacts
+ABHISHEK_Intern_Software_Engineer*.pdf

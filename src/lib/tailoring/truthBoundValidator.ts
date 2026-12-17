@@ -1,6 +1,9 @@
 import { AchievementBullet, BankEntry, StructuredFact } from "@/types/bank";
 import { RewrittenBullet, RewrittenBulletClaim } from "@/types/job";
+import type { ResumeDoc } from "@/types/resume";
 import { CanaryDetector } from "../intelligence/canaryDetector";
+import { computeTokenJaccard } from "@/lib/tailoring/contentIntelligence";
+import { matchesTermWithBoundary } from "@/lib/tailoring/projectAngleSelector";
 
 export interface ValidationFailure {
   rule:
@@ -436,6 +439,24 @@ export class TruthBoundValidator {
       "spark",
       "airflow",
       "ci/cd",
+      "supabase",
+      "prisma",
+      "drizzle",
+      "sqlite",
+      "cloudflare workers",
+      "playwright",
+      "selenium",
+      "pytorch",
+      "tensorflow",
+      "scikit-learn",
+      "langchain",
+      "fastapi",
+      "django",
+      "flutter",
+      "mcp",
+      "json-rpc",
+      "groq",
+      "openai",
       // Known decoy/canary terms commonly planted by recruiters
       "cribbage",
       "monopoly",
@@ -498,5 +519,197 @@ export class TruthBoundValidator {
     );
 
     return { ungroundedNumbers, ungroundedEntities };
+  }
+
+  /**
+   * Detects contradictions across resume versions (dates, roles, education, numeric metrics)
+   * and invalid internal date ordering (`endDate < startDate`).
+   */
+  static detectVersionContradictions(
+    currentDoc: ResumeDoc,
+    previousVersions: ResumeDoc[] = []
+  ): Array<{ rule: string; message: string; section: string; requiresUserEvidence: boolean }> {
+    const issues: Array<{ rule: string; message: string; section: string; requiresUserEvidence: boolean }> = [];
+
+    // 1. Internal date sanity on experience & education
+    for (const exp of currentDoc.experience || []) {
+      if (exp.startDate && exp.endDate && !exp.isCurrent) {
+        const s = Date.parse(exp.startDate);
+        const e = Date.parse(exp.endDate);
+        if (!Number.isNaN(s) && !Number.isNaN(e) && e < s) {
+          issues.push({
+            rule: "CONFLICTING_DATES",
+            message: `End date (${exp.endDate}) precedes start date (${exp.startDate}) for ${exp.position} at ${exp.company}.`,
+            section: "Experience",
+            requiresUserEvidence: true,
+          });
+        }
+      }
+    }
+
+    // 2. Cross-version comparison for conflicting dates, inflated metrics, or changed role titles
+    const normKey = (s?: string | null) => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    for (const prev of previousVersions) {
+      for (const curExp of currentDoc.experience || []) {
+        const matchPrev = (prev.experience || []).find(
+          (pe) =>
+            (curExp.id && pe.id === curExp.id) ||
+            (normKey(pe.company) === normKey(curExp.company) && normKey(pe.position) === normKey(curExp.position))
+        );
+        if (!matchPrev) continue;
+
+        if (
+          matchPrev.startDate &&
+          curExp.startDate &&
+          normKey(matchPrev.startDate.slice(0, 7)) !== normKey(curExp.startDate.slice(0, 7))
+        ) {
+          issues.push({
+            rule: "VERSION_DATE_CONTRADICTION",
+            message: `Start date for ${curExp.position} (${curExp.company}) changed from ${matchPrev.startDate} to ${curExp.startDate} across resume versions.`,
+            section: "Experience",
+            requiresUserEvidence: true,
+          });
+        }
+
+        if (
+          !curExp.isCurrent &&
+          !matchPrev.isCurrent &&
+          matchPrev.endDate &&
+          curExp.endDate &&
+          normKey(matchPrev.endDate.slice(0, 7)) !== normKey(curExp.endDate.slice(0, 7))
+        ) {
+          issues.push({
+            rule: "VERSION_DATE_CONTRADICTION",
+            message: `End date for ${curExp.position} (${curExp.company}) changed from ${matchPrev.endDate} to ${curExp.endDate} across resume versions.`,
+            section: "Experience",
+            requiresUserEvidence: true,
+          });
+        }
+      }
+
+      for (const curEdu of currentDoc.education || []) {
+        const matchEdu = (prev.education || []).find(
+          (pe) => normKey(pe.institution) === normKey(curEdu.institution)
+        );
+        if (
+          matchEdu?.endDate &&
+          curEdu.endDate &&
+          matchEdu.endDate.slice(0, 4) !== curEdu.endDate.slice(0, 4)
+        ) {
+          issues.push({
+            rule: "VERSION_EDUCATION_CONTRADICTION",
+            message: `Graduation date for ${curEdu.institution} conflicts (${matchEdu.endDate} vs ${curEdu.endDate}).`,
+            section: "Education",
+            requiresUserEvidence: true,
+          });
+        }
+      }
+    }
+
+    return issues;
+  }
+
+  /**
+   * Full document factual audit checking unverified skills, ungrounded numbers,
+   * duplicate achievements, and cross-version contradictions against the Career Data Bank.
+   */
+  static auditDocumentIntegrity(
+    doc: ResumeDoc,
+    bankEntries: BankEntry[] = [],
+    options?: { previousVersions?: ResumeDoc[] }
+  ): {
+    isGrounded: boolean;
+    ungroundedSkills: string[];
+    ungroundedBullets: Array<{ section: string; bulletText: string; reason: string }>;
+    duplicateBullets: Array<{ section: string; bulletA: string; bulletB: string }>;
+    versionContradictions: Array<{ rule: string; message: string; section: string; requiresUserEvidence: boolean }>;
+  } {
+    const versionContradictions = this.detectVersionContradictions(doc, options?.previousVersions || []);
+
+    const bankText = bankEntries
+      .map(
+        (e) =>
+          `${e.title || ""} ${e.organization || ""} ${e.descriptionContext || ""} ${(e.bullets || [])
+            .map((b) => b.text)
+            .join(" ")} ${(e.facts || []).map((f) => f.valueText).join(" ")}`
+      )
+      .join(" \n ");
+    const bankCompact = bankText.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const bankNumbers = new Set(
+      this.extractNumericTokens(bankText).map((n) => this.normalizeNumericToken(n))
+    );
+
+    const ungroundedSkills: string[] = [];
+    if (bankEntries.length > 0) {
+      for (const s of (doc.skills || []) as any[]) {
+        const skillName = typeof s === "string" ? s : s?.name || s?.skill || "";
+        if (!skillName) continue;
+        const compactSkill = skillName.toLowerCase().replace(/[^a-z0-9]+/g, "");
+        const matchedCompact = compactSkill.length >= 4 && bankCompact.includes(compactSkill);
+        if (!matchesTermWithBoundary(bankText, skillName) && !matchedCompact) {
+          ungroundedSkills.push(skillName);
+        }
+      }
+    }
+
+    const ungroundedBullets: Array<{ section: string; bulletText: string; reason: string }> = [];
+    const duplicateBullets: Array<{ section: string; bulletA: string; bulletB: string }> = [];
+
+    const checkEntries = (
+      items: Array<{ title: string; bullets: Array<{ text: string; sourceBulletIds?: string[] }> }>,
+      sectionLabel: string
+    ) => {
+      for (const item of items) {
+        const texts = (item.bullets || []).map((b) => b.text).filter(Boolean);
+        for (let i = 0; i < texts.length; i++) {
+          for (let j = i + 1; j < texts.length; j++) {
+            if (computeTokenJaccard(texts[i], texts[j]) >= 0.46) {
+              duplicateBullets.push({
+                section: `${sectionLabel}: ${item.title}`,
+                bulletA: texts[i],
+                bulletB: texts[j],
+              });
+            }
+          }
+        }
+
+        if (bankEntries.length > 0) {
+          for (const b of item.bullets || []) {
+            const nums = this.extractNumericTokens(b.text);
+            const missingNums = nums.filter((n) => !bankNumbers.has(this.normalizeNumericToken(n)));
+            if (missingNums.length > 0) {
+              ungroundedBullets.push({
+                section: `${sectionLabel}: ${item.title}`,
+                bulletText: b.text,
+                reason: `Numeric metric(s) ${missingNums.join(", ")} not found in Career Data Bank.`,
+              });
+            }
+          }
+        }
+      }
+    };
+
+    checkEntries(
+      (doc.experience || []).map((e) => ({ title: `${e.position} @ ${e.company}`, bullets: e.bullets || [] })),
+      "Experience"
+    );
+    checkEntries(
+      (doc.projects || []).map((p) => ({
+        title: p.name,
+        bullets: (p.bullets || []).filter((b) => !b.text.includes(" | ")),
+      })),
+      "Projects"
+    );
+
+    return {
+      isGrounded:
+        ungroundedSkills.length === 0 &&
+        ungroundedBullets.length === 0 &&
+        versionContradictions.length === 0,
+      ungroundedSkills,
+      ungroundedBullets,
+      duplicateBullets,
+      versionContradictions,
+    };
   }
 }

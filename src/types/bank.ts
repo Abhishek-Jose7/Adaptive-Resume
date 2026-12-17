@@ -25,6 +25,10 @@ export type FactType =
   | "role"
   | "outcome"
   | "date"
+  | "architecture_decision"
+  | "defense_context"
+  | "test_evidence"
+  | "evaluation_evidence"
   | "other";
 
 export type Visibility = "private" | "resume" | "public_eligible";

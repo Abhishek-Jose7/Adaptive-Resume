@@ -67,6 +67,9 @@ export const ResumeMetadataSchema = z.object({
   updatedAt: z.string().optional(),
   jdHash: z.string().optional(),
   promptVersion: z.string().optional(),
+  preserveManualOrder: z.boolean().optional(),
+  customizedLinks: z.boolean().optional(),
+  densityStyle: z.enum(["concise", "detailed"]).optional(),
 });
 
 export const ResumeDocSchema = z.object({

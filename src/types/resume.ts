@@ -131,6 +131,7 @@ export interface ResumeMetadataDoc {
   promptVersion?: string;
   preserveManualOrder?: boolean;
   customizedLinks?: boolean;
+  densityStyle?: "concise" | "detailed";
 }
 
 export interface ResumeDoc {
@@ -216,6 +217,38 @@ export interface QualityGateAuditResult {
     bulletId?: string;
   }>;
   passedChecks: string[];
+  qualityEvaluation?: {
+    overallScore: number;
+    grade: "A" | "B" | "C" | "D";
+    jdMatchScore?: number | null;
+    keywordStuffingPenalty: number;
+    dimensions: Record<
+      string,
+      {
+        key: string;
+        label: string;
+        score: number;
+        maxScore: 10;
+        summary: string;
+        evidence?: string[];
+        ceilingApplied?: string;
+      }
+    >;
+    methodology?: {
+      scoringVersion: string;
+      disclaimer: string;
+      dimensionRules: Record<string, string>;
+    };
+    recommendations: Array<{
+      dimension: string;
+      severity: "critical" | "warning" | "suggestion";
+      whatIsWrong: string;
+      whyItMatters: string;
+      affectedSection: string;
+      recommendedChange: string;
+      requiresUserEvidence: boolean;
+    }>;
+  };
   pdfBinaryValid?: boolean;
   docxBinaryValid?: boolean;
 }

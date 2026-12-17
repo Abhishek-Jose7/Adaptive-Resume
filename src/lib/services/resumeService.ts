@@ -542,8 +542,23 @@ export class ResumeService {
       seedUserProfile
     );
 
+    const cleanProfileHeadline = (rawHydratedDoc.profile?.headline || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !/^(?:https?:\/\/|www\.|github\.com\/|linkedin\.com\/)/i.test(l))
+      .join(" ")
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+
     const canonicalDoc: ResumeDoc = budgetResumeForOnePageA4(
-      sortResumeDocChronologically(rawHydratedDoc),
+      sortResumeDocChronologically({
+        ...rawHydratedDoc,
+        profile: {
+          ...rawHydratedDoc.profile,
+          headline: cleanProfileHeadline,
+        },
+      }),
       { jdKeywords }
     );
 

@@ -29,6 +29,10 @@ export function shortenProjectDescription(
 
   if (!text) return undefined;
 
+  if (text.length <= maxLength && text.includes(" | ")) {
+    return text.replace(/[.,;:\s]+$/, "");
+  }
+
   // If already shorter than maxLength and doesn't contain multiple sentences
   if (text.length <= maxLength && !/[.!?]\s+[A-Z]/.test(text)) {
     return text.replace(/[.,;:\s]+$/, "") + ".";
@@ -91,7 +95,8 @@ export function getGroupedSkills(
  * Prevents multi-line bullet gaps across HTML templates and PDF line wrappers.
  */
 export function cleanBulletText(text?: string | null): string {
-  return (text || "").replace(/\s+/g, " ").trim();
+  // Collapse standard whitespace while intentionally preserving non-breaking spaces (\u00A0)
+  return (text || "").replace(/[ \t\r\n]+/g, " ").trim();
 }
 
 /**

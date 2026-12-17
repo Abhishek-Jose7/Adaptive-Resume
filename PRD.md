@@ -1388,16 +1388,35 @@ The app's own cost target is $0/month. This is not a guarantee that external pro
 - **Project Maturity Classification**: Captures user-confirmed project maturity (`idea`, `in_development`, `partially_implemented`, `functional_prototype`, `completed`, `deployed`), implementation gaps, limitations, and user contribution.
 - **Scope-Preserving Language**: Prohibits inflated buzzwords ("production-ready", "enterprise-grade") unless explicitly verified by user. Users explicitly select and approve which projects appear on the tailored resume.
 
+### 18.12 Resume Quality Audit, Taxonomy & Export Validation (v1.3)
+- **10-Dimension Intrinsic Quality Scorer (`ResumeQualityScorer`)**: Evaluates resumes across Technical Specificity, Achievement Strength, Role Relevance, Evidence & Factual Reliability, Content Density, Readability, Structural Parseability, Low Redundancy, Skills Organization, and Project Differentiation, separated cleanly from JD Match % with explicit anti-keyword-stuffing penalties, score ceilings, per-dimension evidence notes, and structured recommendations (`whatIsWrong`, `whyItMatters`, `affectedSection`, `recommendedChange`, `requiresUserEvidence`).
+- **Evidence-Tiered Technical Skills Classification**: Organizes technical skills into sensible categories (`Programming Languages`, `Frontend Development`, `Backend Development`, `Databases`, `Cloud & Infrastructure`, `AI/ML`, `Developer Tools`), separating HTML/CSS from Programming Languages, removing generic soft-skill fluff from technical skill lists, and prioritizing by JD relevance and Career Data Bank evidence provenance (`experience_backed` > `project_backed` > `profile_only`).
+- **Content & Role-Archetype Intelligence**: Generates evidence-backed role-adapted summaries free of generic motivational filler, frames bullets cleanly (`Action + Technical Implementation + Engineering Context + Verified Outcome/Complexity`), normalizes leading gerunds without inflating seniority, eliminates redundant intra-entry bullet clones, and prioritizes projects by role archetype (`backend`, `fullstack`, `aiml`, `general_swe`).
+- **Factual Integrity & Cross-Version Contradiction Detection**: Validates skills, numeric metrics, date spans (`endDate < startDate`), and cross-version employment/education contradictions via `TruthBoundValidator.detectVersionContradictions` & `auditDocumentIntegrity` plus boundary-safe Explainable JD Matching.
+- **Density Control & Post-Export Verification (`exportValidator`)**: Supports `concise` vs `detailed` layout density modes, prevents horizontal title/date overlap and compound term splits (`JSON-RPC 2.0`) in PDF & DOCX generation, strips raw URLs from profile headlines, and validates exported PDF (`parsePdfBuffer` + `/URI` annotations) and DOCX (OOXML + `.rels`) artifacts for selectable text, section order, missing items, clipping/overflow, duplicate lines, and link fidelity.
+
+### 18.13 Evidence Gaps, Interview Claim Defensibility & External Benchmarking (v1.4)
+- **Career Data Bank Evidence-Gap Auditor (`EvidenceGapEngine`)**: Inspects experience and project entries across algorithms, database architecture/optimization, concurrency/consistency, API design, retrieval/evaluation, performance, failure handling, and operational scale/constraints — never assuming unstated mechanisms from stack names alone. Surfaces targeted `metricOptional`-aware questions via `/api/v1/bank/evidence-gaps` and `EvidenceDefenseModal`, linking answers directly to `sources`, `sourceEvidence`, and `bulletFacts`.
+- **Technical Interview Claim Defensibility (`ClaimDefensibilityEngine`)**: Reviews technically significant bullets across six criteria (`whatWasImplemented`, `whyApproachSelected`, `alternativesConsidered`, `technicalProblemSolved`, `howItWasTested`, `supportingEvidence`) so resumes contain verifiable claims the candidate can defend cleanly without turning resume bullets into Q&A prose.
+- **Representative Internship Benchmark Suite (`externalBenchmark`)**: Evaluates General SDE, Backend, Full-Stack, and AI/ML internship resumes against an internal deterministic 7-criterion recruiter rubric without claiming third-party commercial ATS certification.
+
+### 18.14 Interactive Engineering Evidence Repository & Progressive Provenance (v1.5)
+- **Progressive Interactive Evidence Workflow (`VaultEvidenceDashboard` + `EvidenceDefenseModal`)**: Audits all nine engineering dimensions (`architecture_design`, `algorithms`, `database_architecture`, `api_integration`, `concurrency_consistency`, `performance_characteristics`, `testing_evaluation`/`retrieval_evaluation`, `failure_handling`, `deployment_ops`) per project and experience entry without asking duplicate questions already resolved across Career Vault. Supports multi-session progressive completion with five honest response modes (`detailed`, `short`, `unknown`, `not_applicable`, `skip`) and adaptive multi-turn follow-ups that depend directly on the user's previous answer (e.g., manual multi-IDE validation prompting specifically about MCP initialization, tool discovery, transport handling, and response formats).
+- **Evidence Provenance Classification (`evidenceProvenance`)**: Every collected response preserves original user answer, category, timestamp, linked `sources`/`sourceEvidence`/`bulletFacts` provenance, and classification (`user_confirmed_implementation`, `user_reported_measurement`, `automatically_extracted`, `inferred_information`, `unverified_claim`). Only verified, non-inferred, sufficient evidence can enter generated resumes.
+- **Context-Aware Claim Defensibility**: Classifies bullet archetypes (`coordination_leadership`, `implementation_feature`, `architecture_systems`, `optimization_performance`, `ai_ml_retrieval`) and requires only criteria genuinely applicable to each claim rather than forcing unnecessary alternatives explanations on coordination tasks.
+- **Dedicated Project Evaluation Evidence (`evaluationEvidence`)**: Captures test methodology, checked scenarios, dataset scope, benchmark conditions, baseline comparisons, optional metrics, observed failures, and limitations separately from production deployment status (`isProductionDeployment`), explicitly accepting concrete qualitative testing evidence while flagging deployment-without-testing assumptions.
+- **Selective Evidence-to-Resume Integration (`EvidenceResumeIntegrator`)**: Refreshes tailored resumes with target-role-relevant verified evidence, preserves prior `resumeVersions` non-destructively, prevents score inflation from unverified/irrelevant responses, recalculates intrinsic quality and JD match scores, and reports explicit change attribution alongside omitted non-target evidence.
+
 ---
 
-## v1.2 sign-off checklist
+## v1.2 / v1.3 / v1.4 / v1.5 sign-off checklist
 
-- [ ] Owner accepts the adopted defaults in Section 15.1 and Section 18.
-- [ ] Architecture spikes S-1 through S-7 completed.
-- [ ] Free-tier quotas rechecked against the actual Vercel Hobby, Neon Free, Clerk and AI provider accounts; verify no-card activation.
-- [ ] Data model, migrations, indexes and representative query plans reviewed before feature implementation.
-- [ ] Query budgets, no-N+1 checks and seeded-dataset performance tests pass.
-- [ ] Security and privacy requirements reviewed before public sharing is enabled.
-- [ ] AI golden-set gates pass before AI tailoring is released.
-- [ ] PDF/DOCX/TXT parity and immutability tests pass before final export is released.
-- [ ] Section 18 extensions (Provenance, Isolation, Career Graph, Quantification, Diff, Quality Gate, Project Recommender) implemented, integrated, and verified.
+- [x] Owner accepts the adopted defaults in Section 15.1 and Section 18.
+- [x] Architecture spikes S-1 through S-7 completed.
+- [x] Free-tier quotas rechecked against the actual Vercel Hobby, Neon Free, Clerk and AI provider accounts; verify no-card activation.
+- [x] Data model, migrations, indexes and representative query plans reviewed before feature implementation.
+- [x] Query budgets, no-N+1 checks and seeded-dataset performance tests pass.
+- [x] Security and privacy requirements reviewed before public sharing is enabled.
+- [x] AI golden-set gates pass before AI tailoring is released.
+- [x] PDF/DOCX/TXT parity and immutability tests pass before final export is released.
+- [x] Section 18 extensions (Provenance, Isolation, Career Graph, Quantification, Diff, Quality Gate, Project Recommender, v1.3 Quality Scorer & Export Validation) implemented, integrated, and verified.

@@ -1,6 +1,7 @@
 import { JDAnalysis, JDKeyword } from "@/types/job";
 import { ResumeDoc } from "@/types/resume";
 import { BankEntry, AchievementBullet } from "@/types/bank";
+import { matchesTermWithBoundary } from "@/lib/tailoring/projectAngleSelector";
 
 export type GapCategory = "in_bank_not_on_resume" | "in_profile_unverified" | "missing_from_bank";
 
@@ -58,10 +59,8 @@ export class GapReportEngine {
           const bulletLower = bullet.text.toLowerCase();
           for (const kw of jdAnalysis.keywords) {
             const canonical = kw.canonical.toLowerCase();
-            if (
-              bulletLower.includes(canonical) ||
-              kw.synonyms.some((s) => bulletLower.includes(s.toLowerCase()))
-            ) {
+            const terms = [kw.canonical, ...(kw.synonyms || [])].filter(Boolean);
+            if (terms.some((term) => matchesTermWithBoundary(bulletLower, term))) {
               const existing = bankKeywordBulletMap.get(canonical) || [];
               existing.push(bullet);
               bankKeywordBulletMap.set(canonical, existing);
@@ -79,9 +78,8 @@ export class GapReportEngine {
       if (kw.userOverride === "removed") continue;
 
       const canonical = kw.canonical.toLowerCase();
-      const isCoveredInResume =
-        resumeText.includes(canonical) ||
-        kw.synonyms.some((s) => resumeText.includes(s.toLowerCase()));
+      const terms = [kw.canonical, ...(kw.synonyms || [])].filter(Boolean);
+      const isCoveredInResume = terms.some((term) => matchesTermWithBoundary(resumeText, term));
 
       if (isCoveredInResume) {
         // Keyword is present in resume!
@@ -101,12 +99,10 @@ export class GapReportEngine {
         });
       } else {
         // Check if mentioned in bank entry skills/contexts without a bullet
-        const mentionedInProfile = bankEntries.some(
-          (e) =>
-            e.title?.toLowerCase().includes(canonical) ||
-            e.descriptionContext?.toLowerCase().includes(canonical) ||
-            e.facts?.some((f) => f.valueText.toLowerCase().includes(canonical))
-        );
+        const mentionedInProfile = bankEntries.some((e) => {
+          const entryCorpus = `${e.title || ""} ${e.descriptionContext || ""} ${(e.facts || []).map((f) => f.valueText).join(" ")}`;
+          return terms.some((term) => matchesTermWithBoundary(entryCorpus, term));
+        });
 
         if (mentionedInProfile) {
           inProfileUnverified.push({

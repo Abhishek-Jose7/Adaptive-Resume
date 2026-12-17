@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { AchievementBullet, BankEntry } from "@/types/bank";
 import { FactBadge } from "./FactBadge";
-import { Trash2, Edit2, ShieldAlert, Sparkles, Wand2, Check, X, ArrowUp, ArrowDown } from "lucide-react";
+import { Trash2, Edit2, ShieldAlert, ShieldCheck, Sparkles, Wand2, Check, X, ArrowUp, ArrowDown } from "lucide-react";
 import { getBulletSuggestions } from "@/lib/services/vaultSuggestionService";
 import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
@@ -18,6 +18,7 @@ interface BulletEditorProps {
   onUpdate: (updated: Partial<AchievementBullet>) => Promise<void>;
   onDelete: () => Promise<void>;
   onQuantify?: (bullet: AchievementBullet) => void;
+  onInspectDefense?: (bullet: AchievementBullet) => void;
 }
 
 interface RewritePreview {
@@ -37,6 +38,7 @@ export function BulletEditor({
   onUpdate,
   onDelete,
   onQuantify,
+  onInspectDefense,
 }: BulletEditorProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [text, setText] = useState(bullet.text);
@@ -339,6 +341,17 @@ export function BulletEditor({
               aria-label="Suggest truth-bound XYZ rewrite"
             >
               <Wand2 className="h-3.5 w-3.5" strokeWidth={1.7} />
+            </button>
+          )}
+          {onInspectDefense && entry && (entry.entryType === "experience" || entry.entryType === "project") && !bullet.text.includes(" | ") && (
+            <button
+              type="button"
+              onClick={() => onInspectDefense(bullet)}
+              className="btn btn-icon"
+              title="Inspect interview claim defensibility"
+              aria-label="Inspect interview claim defensibility"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-stamp" strokeWidth={1.7} />
             </button>
           )}
           {onQuantify && hasMetrics && (

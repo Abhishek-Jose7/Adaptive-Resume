@@ -2,6 +2,7 @@ import { ProviderFactory } from "../providerFactory";
 import { AchievementBullet, StructuredFact, BankEntry } from "@/types/bank";
 import { RewrittenBullet, RewrittenBulletClaim } from "@/types/job";
 import { TruthBoundValidator } from "@/lib/tailoring/truthBoundValidator";
+import { normalizeActionBulletText } from "@/lib/tailoring/contentIntelligence";
 
 export interface XyzStructure {
   accomplishedX: string;
@@ -32,20 +33,17 @@ You write resume bullets following Google's XYZ Achievement-Writing Methodology:
 "Accomplished [X], as measured by [Y], by doing [Z]"
 
 Where:
-- X = The accomplishment or business/engineering result achieved.
-- Y = Measurable evidence of the impact (e.g., % improvement, time saved, scale, throughput, uptime, requests, latency).
-- Z = The action, technical implementation, tools, or methodology used to achieve the result.
+- Action + Technical Implementation + Engineering Context + Outcome: lead with a precise ownership verb (Built, Architected, Optimized, Automated, Maintained, Coordinated), name the real technical components/mechanisms, frame the engineering context/constraint, and cite verified outcome or scope when present.
+- Do NOT force every bullet into a synthetic metric formula: architectural complexity, protocol depth, or verified scale are valid outcomes when no latency/% number exists.
 
 STRICT TRUTH-BOUND & ANTI-FABRICATION RULES (MANDATORY):
 1. NEVER invent, estimate, or hallucinate metrics, numbers, percentages, dollar values, user counts, or team sizes.
-2. The XYZ formula is a writing framework, NOT permission to fabricate numbers.
-3. If verified metrics exist in the provided source bullet or structured facts:
-   - Use that exact metric in [Y] and structure the bullet around it.
-4. If metric [Y] is UNAVAILABLE in source evidence:
-   - Produce the strongest honest, concise bullet possible without any fabricated numbers.
-   - Formulate a clear, helpful confirmation question in "suggestedMetricQuestion" (e.g., "What was the estimated latency reduction or request volume for this API?") that the user could optionally verify.
-5. Never promote role seniority (e.g., do not turn "assisted" or "worked on" into "architected", "founded", or "directed").
-6. Avoid fluff, filler phrases, and generic AI buzzwords ("spearheaded a paradigm shift", "leveraged synergy").
+2. Distinguish ownership verbs truthfully: reserve "Architected" for multi-component system design, "Optimized" for verified throughput/latency/cost gains, "Built" for end-to-end feature/service delivery, "Maintained" for ongoing ops/fixes, and "Coordinated" for multi-team/event execution. Never promote "assisted" or "worked on" into "architected", "founded", or "directed".
+3. If verified metrics exist in the provided source bullet or structured facts, keep exact metrics intact.
+4. If no metric exists in source evidence:
+   - Produce the strongest honest, specific architectural bullet without fabricated numbers.
+   - Formulate a targeted confirmation question in "suggestedMetricQuestion" so the user can supply real evidence if available.
+5. Avoid generic AI/marketing fluff ("AI-powered platform", "seamless integration", "intelligent recommendations", "including development and deployment", "spearheaded a paradigm shift") unless paired with concrete implementation mechanisms.
 
 OUTPUT JSON SCHEMA:
 {
@@ -191,17 +189,14 @@ OUTPUT JSON SCHEMA:
   ): XyzRewriteResult {
     let cleanText = sourceBullet.text.replace(/^[•\-\*]\s*/, "").trim();
 
-    // Replace passive "worked on" with active verbs
+    // Replace passive/participatory openings with truthful active verbs without inflating seniority
     cleanText = cleanText
-      .replace(/^Worked on\b/i, "Engineered and maintained")
+      .replace(/^Worked on\b/i, "Developed")
       .replace(/^Responsible for\b/i, "Delivered")
-      .replace(/^Helped with\b/i, "Supported development of")
+      .replace(/^Helped with\b/i, "Supported")
       .replace(/^Assisted in\b/i, "Contributed to");
 
-    // Ensure ending period
-    if (!cleanText.endsWith(".")) {
-      cleanText += ".";
-    }
+    cleanText = normalizeActionBulletText(cleanText);
 
     const question = hasVerifiedMetric ? null : this.generateMetricQuestion(sourceBullet.text);
     const extractedNums = Array.from(this.extractNumericTokens(cleanText));

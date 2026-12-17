@@ -8,6 +8,7 @@ import { CompletenessWarning } from "@/components/bank/CompletenessWarning";
 import { Plus, Search, Copy, RefreshCw, UploadCloud, CheckCircle } from "lucide-react";
 import Link from "next/link";
 import { Tabs } from "@/components/ui/Tabs";
+import { EvidenceGapEngine } from "@/lib/intelligence/evidenceGapEngine";
 import { compareReverseChronological } from "@/lib/utils/resumeOrderUtils";
 import {
   fetchBankEntriesCached,
@@ -41,6 +42,14 @@ const QuantificationAssistantModal = dynamic(
   () => import("@/components/quantification/QuantificationAssistantModal").then((m) => m.QuantificationAssistantModal),
   { ssr: false }
 );
+const EvidenceDefenseModal = dynamic(
+  () => import("@/components/bank/EvidenceDefenseModal").then((m) => m.EvidenceDefenseModal),
+  { ssr: false }
+);
+const VaultEvidenceDashboard = dynamic(
+  () => import("@/components/bank/VaultEvidenceDashboard").then((m) => m.VaultEvidenceDashboard),
+  { ssr: false }
+);
 
 function sortEntriesForVault(a: BankEntry, b: BankEntry): number {
   if (a.entryType === "project" && b.entryType === "project") {
@@ -55,7 +64,7 @@ function sortEntriesForVault(a: BankEntry, b: BankEntry): number {
 }
 
 export default function DataBankPage() {
-  const [viewMode, setViewMode] = useState<"facts" | "graph">("facts");
+  const [viewMode, setViewMode] = useState<"facts" | "evidence" | "graph">("facts");
   const [vaultEntries, setVaultEntries] = useState<BankEntry[]>([]);
   const [completeness, setCompleteness] = useState<CompletenessReport>();
   const [loading, setLoading] = useState(true);
@@ -74,6 +83,18 @@ export default function DataBankPage() {
     entry: BankEntry;
     bullet: AchievementBullet;
   } | null>(null);
+  const [evidenceDefenseTarget, setEvidenceDefenseTarget] = useState<{
+    entry: BankEntry;
+    bullet?: AchievementBullet;
+    tab: "gaps" | "evaluation" | "defense";
+    questionId?: string;
+  } | null>(null);
+  const [evidenceRefreshToken, setEvidenceRefreshToken] = useState(0);
+
+  const vaultGapSummary = useMemo(
+    () => (vaultEntries.length > 0 ? EvidenceGapEngine.auditCareerBank(vaultEntries, { maxQuestionsPerEntry: 4 }) : null),
+    [vaultEntries]
+  );
 
   const fetchEntries = useCallback(async (forceRefresh = false, signal?: AbortSignal) => {
     if (!forceRefresh) {
@@ -122,6 +143,8 @@ export default function DataBankPage() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("view") === "graph") {
         setViewMode("graph");
+      } else if (params.get("view") === "evidence") {
+        setViewMode("evidence");
       }
     }
     const controller = new AbortController();
@@ -488,9 +511,14 @@ export default function DataBankPage() {
 
       <Tabs
         value={viewMode}
-        onChange={(id) => setViewMode(id as "facts" | "graph")}
+        onChange={(id) => setViewMode(id as "facts" | "evidence" | "graph")}
         items={[
           { id: "facts", label: "Facts", count: entries.length || undefined },
+          {
+            id: "evidence",
+            label: "Evidence Hub",
+            count: vaultGapSummary?.totalGapsFound || undefined,
+          },
           { id: "graph", label: "Career graph" },
         ]}
         className="mb-5"
@@ -498,9 +526,45 @@ export default function DataBankPage() {
 
         {viewMode === "graph" ? (
           <CareerGraphView />
+        ) : viewMode === "evidence" ? (
+          <VaultEvidenceDashboard
+            refreshToken={evidenceRefreshToken}
+            onInspectEntry={(entryId, tab, questionId) => {
+              const found = vaultEntries.find((ve) => ve.id === entryId);
+              if (found) {
+                setEvidenceDefenseTarget({ entry: found, tab, questionId });
+              }
+            }}
+            onResumeUpdated={() => {
+              setNotification(
+                "Saved a new evidence-updated resume version while keeping previous versions preserved."
+              );
+            }}
+          />
         ) : (
           <div className="space-y-5">
             <CompletenessWarning report={completeness} />
+
+            {vaultGapSummary && vaultGapSummary.prioritizedQuestions.length > 0 && (
+              <div className="border border-stamp/35 bg-stamp-soft/50 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-xs font-bold text-ink">
+                    {vaultGapSummary.totalGapsFound} technical evidence opportunity
+                    {vaultGapSummary.totalGapsFound === 1 ? "" : " areas"} across {vaultGapSummary.totalEntriesAudited} experience/project entries
+                  </div>
+                  <p className="text-[11px] text-graphite truncate max-w-[75ch]">
+                    Next highest-signal question: {vaultGapSummary.prioritizedQuestions[0].question}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("evidence")}
+                  className="btn btn-primary btn-sm shrink-0"
+                >
+                  Open Evidence Hub
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
@@ -636,6 +700,9 @@ export default function DataBankPage() {
                       setQuantifyTarget({ entry: e, bullet });
                       setIsQuantifyOpen(true);
                     }}
+                    onInspectEvidence={(e, bullet, tab = "gaps") => {
+                      setEvidenceDefenseTarget({ entry: e, bullet, tab });
+                    }}
                   />
                 ))}
               </div>
@@ -660,6 +727,23 @@ export default function DataBankPage() {
           isOpen={isDuplicateModalOpen}
           onClose={() => setIsDuplicateModalOpen(false)}
           duplicates={duplicateReport}
+        />
+      )}
+
+      {evidenceDefenseTarget && (
+        <EvidenceDefenseModal
+          isOpen={true}
+          onClose={() => setEvidenceDefenseTarget(null)}
+          entry={evidenceDefenseTarget.entry}
+          allEntries={vaultEntries}
+          focusBullet={evidenceDefenseTarget.bullet}
+          initialTab={evidenceDefenseTarget.tab}
+          initialQuestionId={evidenceDefenseTarget.questionId}
+          onSaved={() => {
+            invalidateVaultCache();
+            setEvidenceRefreshToken((t) => t + 1);
+            void fetchEntries(true);
+          }}
         />
       )}
 

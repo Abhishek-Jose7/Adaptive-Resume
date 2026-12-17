@@ -166,8 +166,27 @@ export function EditorPreviewPanel({
 
   const overflowsOnePage = fitReport.overflows;
   const renderedHeightPx = fitReport.finalHeightPx;
+  const currentDensityStyle: "concise" | "detailed" =
+    doc.metadata?.densityStyle === "detailed" ? "detailed" : "concise";
+  const handleToggleDensityStyle = () => {
+    const nextStyle: "concise" | "detailed" =
+      currentDensityStyle === "concise" ? "detailed" : "concise";
+    const updatedDoc = budgetResumeForOnePageA4(
+      {
+        ...doc,
+        metadata: {
+          ...doc.metadata,
+          densityStyle: nextStyle,
+        },
+      },
+      { densityStyle: nextStyle, preserveOrder: true }
+    );
+    store.applyDocumentUpdate(updatedDoc);
+    setAutoFitStep(AutoFitLadder.recommendedStepForOnePage(updatedDoc));
+  };
+
   const handleTrimToFitOnePage = () => {
-    const fitted = budgetResumeForOnePageA4(doc);
+    const fitted = budgetResumeForOnePageA4(doc, { densityStyle: "concise" });
     store.applyDocumentUpdate(fitted);
     setAutoFitStep(AutoFitLadder.recommendedStepForOnePage(fitted));
   };
@@ -449,6 +468,14 @@ export function EditorPreviewPanel({
               </button>
               <button
                 type="button"
+                onClick={handleToggleDensityStyle}
+                className="btn btn-sm"
+                title="Switch between concise 1-page density and detailed density"
+              >
+                {currentDensityStyle === "concise" ? "Concise 1P" : "Detailed"}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setShowMobileTools(false);
                   setShowQualityGateModal(true);
@@ -475,6 +502,14 @@ export function EditorPreviewPanel({
           <button onClick={() => setShowVersionDiffModal(true)} className="btn btn-sm">
             <GitCompare className="h-3.5 w-3.5" strokeWidth={1.7} />
             Versions
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleDensityStyle}
+            className="btn btn-sm"
+            title="Switch between concise 1-page density and detailed density"
+          >
+            {currentDensityStyle === "concise" ? "Concise 1P" : "Detailed"}
           </button>
           <button onClick={() => setShowQualityGateModal(true)} className="btn btn-sm">
             <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.7} />

@@ -216,17 +216,15 @@ export class TailoringService {
       const allJdKeywords = (jdAnalysis.keywords || []).map((k) => k.canonical);
 
       // System prompt enforcing Section 10.4 truth-grounded rules & Google XYZ methodology
-      const systemPrompt = `You are a Truth-Bound Resume Tailoring Assistant implementing Google's XYZ Achievement-Writing Methodology:
-"Accomplished [X], as measured by [Y], by doing [Z]"
+      const systemPrompt = `You are a Truth-Bound Resume Tailoring Assistant framing engineering achievements using:
+"Action + Technical Implementation + Engineering Context + Measurable or Technical Outcome"
 
 CRITICAL INTEGRITY AND WRITING RULES:
-1. Every factual claim MUST be explicitly entailed by the provided source bullet, parentEntry descriptionContext, or structured facts. When parentEntry.descriptionContext contains verified details aligning with jdTarget (e.g., system architecture, backend, AI/embeddings, or frontend focus), emphasize that role-relevant angle honestly.
+1. Every factual claim MUST be explicitly entailed by the provided source bullet, parentEntry descriptionContext, or structured facts. When parentEntry.descriptionContext contains verified details aligning with jdTarget (e.g., concurrency, database persistence, APIs, full-stack architecture, or AI/RAG pipelines), emphasize that concrete mechanism honestly.
 2. NEVER invent, extrapolate, or hallucinate metrics, percentages, tools, employers, or outcomes.
-3. If verified metrics exist in the source bullet or facts, format with measurable evidence [Y].
-4. If metric [Y] is unavailable in source evidence:
-   - Produce the strongest honest, concise bullet without any fabricated numbers.
-   - You may suggest a metric question in "suggestedMetricQuestion" for user confirmation, NOT as bullet content.
-5. Do NOT promote scope (e.g. do not turn "assisted" or "contributed" into "led", "architected", or "owned").
+3. Preserve verified metrics verbatim; when no metric exists in source evidence, emphasize technical complexity, architecture, or scope without fabricating numbers and place an optional clarification question in "suggestedMetricQuestion".
+4. Distinguish ownership verbs accurately (Built, Architected, Optimized, Maintained, Coordinated) and NEVER promote scope (e.g. do not turn "assisted" or "contributed" into "led", "architected", or "owned").
+5. Avoid generic AI/pitch fluff ("AI-powered platform", "intelligent recommendations", "seamless integration", "including development and deployment") unless backed by concrete implementation mechanisms in the source.
 6. RECRUITER HONEY-POT & CANARY TRAP PROTECTION:
    Recruiters intentionally plant fake skills and trap technologies (e.g. "Cribbage programming language", made-up frameworks/databases) to catch and auto-reject AI resumes.
    - NEVER adopt, mirror, or insert ANY technology, language, library, or tool from the job description unless that exact tool is explicitly evidenced in the candidate's provided source bullet, parentEntry descriptionContext, or verified facts.
@@ -489,7 +487,7 @@ CRITICAL INTEGRITY AND WRITING RULES:
         resumeVersionId: null,
         provider: resolvedProvider,
         model: resolvedModel,
-        promptVersion: "v1.0",
+        promptVersion: "v2.0",
         tokensIn: totalTokensIn,
         tokensOut: totalTokensOut,
         validatorReportJson: { results: tailoredResults } as any,
@@ -504,7 +502,7 @@ CRITICAL INTEGRITY AND WRITING RULES:
         jobId,
         provider: resolvedProvider,
         model: resolvedModel,
-        promptVersion: "v1.0",
+        promptVersion: "v2.0",
         tokensIn: totalTokensIn,
         tokensOut: totalTokensOut,
         createdAt: new Date().toISOString(),

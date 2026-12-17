@@ -4,6 +4,17 @@ import {
   type RoleFitSkillRule,
   sanitizeRoleTitle,
 } from "@/lib/scoring/roleFitInsight";
+import { organizeAndPrioritizeResumeSkills } from "@/lib/services/portfolioSkillGrouping";
+import {
+  computeProjectArchetypeBonus,
+  containsGenericMotivationalSummary,
+  deduplicateIntraEntryBullets,
+  detectTargetRoleArchetype,
+  isVagueGenericProjectBullet,
+  normalizeActionBulletText,
+  sanitizeProfileHeadline,
+  scoreBulletTechnicalQuality,
+} from "@/lib/tailoring/contentIntelligence";
 
 export interface ProjectAngleCandidateBullet {
   id?: string;
@@ -562,10 +573,13 @@ export function selectExperienceBulletsForRole<
   avoidCoveredTexts?: string[];
 }): T[] {
   const avoidCoveredTexts = params.avoidCoveredTexts || [];
-  const normalizedBullets = (params.bullets || []).map((b) => ({
-    ...b,
-    text: (b.text || "").replace(/\s+/g, " ").trim(),
-  }));
+  const cleanedBullets = (params.bullets || [])
+    .map((b) => ({
+      ...b,
+      text: normalizeActionBulletText(b.text || ""),
+    }))
+    .filter((b) => b.text.length > 0);
+  const normalizedBullets = deduplicateIntraEntryBullets(cleanedBullets, 0.46);
 
   const maxBullets = Math.max(1, params.maxBullets ?? 4);
   const hasOverlapWithPrior =
@@ -600,9 +614,11 @@ export function selectExperienceBulletsForRole<
     const techSignalCount = TECHNICAL_SIGNAL_TERMS.filter((t) =>
       matchesTermWithBoundary(lower, t)
     ).length;
+    const bulletQuality = scoreBulletTechnicalQuality(b.text);
     const hasMetric = /\d+(?:\.\d+)?[%+x]|\b\d{2,}\b|<\s*\d+ms/i.test(b.text);
     const isGenericAdmin =
-      !hasMetric && GENERIC_NON_TECH_PHRASES.some((phrase) => lower.includes(phrase));
+      (!hasMetric && GENERIC_NON_TECH_PHRASES.some((phrase) => lower.includes(phrase))) ||
+      bulletQuality.isLowTechLogistics;
     const isCrossRoleDuplicate = hasCrossRoleRedundancy(b.text, avoidCoveredTexts);
 
     const score =
@@ -610,8 +626,9 @@ export function selectExperienceBulletsForRole<
       titleHits * 6 +
       domainHits * 5 +
       Math.min(techSignalCount, 4) * 5 +
+      Math.round(bulletQuality.total * 0.14) +
       (hasMetric ? 9 : 0) -
-      (isGenericAdmin ? 14 : 0) -
+      (isGenericAdmin ? 16 : 0) -
       (isCrossRoleDuplicate ? 18 : 0);
 
     return { bullet: b, idx, score };
@@ -806,19 +823,28 @@ export function adaptSummaryForRole(params: {
   const effectiveRoleTitle =
     sanitizedTitle && sanitizedTitle !== "Target Role" ? sanitizedTitle : "";
 
-  if (jdKeywords.length === 0 && !effectiveRoleTitle) {
+  const isMotivationalFluff = containsGenericMotivationalSummary(rawSummary);
+  if (jdKeywords.length === 0 && !effectiveRoleTitle && !isMotivationalFluff) {
     return rawSummary;
   }
 
-  // Preserve an authentic, well-formed Career Vault summary when the candidate already wrote one
-  // instead of overwriting their natural voice with templated JD keyword stuffing.
+  // Preserve a concise, evidence-grounded Career Vault summary ONLY when it avoids generic
+  // motivational fluff (e.g., "likes building things", "picking up new tools quickly") AND
+  // no explicit target role adaptation is needed or the summary already includes role alignment.
   const rawWordCount = rawSummary ? rawSummary.split(/\s+/).length : 0;
+  const cleanHeadline = sanitizeProfileHeadline(headline);
   const hasSubstantiveVaultSummary =
     rawSummary.length >= 80 &&
     rawWordCount >= 12 &&
-    normalizeLower(rawSummary) !== normalizeLower(headline);
+    !isMotivationalFluff &&
+    normalizeLower(rawSummary) !== normalizeLower(cleanHeadline || headline) &&
+    (!effectiveRoleTitle ||
+      new RegExp(`\\b${effectiveRoleTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(rawSummary));
   if (hasSubstantiveVaultSummary) {
-    return rawSummary;
+    return rawSummary
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
   }
 
   const expEntries = params.entries.filter((e) => e.entryType === "experience");
@@ -859,7 +885,25 @@ export function adaptSummaryForRole(params: {
   const tagOnlySkills = tagMatchedAll.filter((s) => !coveredSet.has(s.toLowerCase())).slice(0, 3);
 
   if (expSkills.length === 0 && projSkills.length === 0 && tagOnlySkills.length === 0) {
-    return rawSummary;
+    const fallbackHeadline = sanitizeProfileHeadline(headline).replace(/\.+$/, "").trim();
+    const isFluffSummary =
+      /\b(?:who likes building|actually get used|picking up new tools|turning ideas into|figuring out problems from scratch|fast learner|quick learner|passionate about|eager to learn|enjoys? (?:building|figuring|picking))\b/i.test(
+        rawSummary
+      );
+    if (rawSummary && !isFluffSummary) return rawSummary;
+
+    const fallbackTechs = Array.from(
+      new Set(
+        (combinedEvidenceText.match(
+          /\b(?:Python|TypeScript|JavaScript|Next\.js|React|PostgreSQL|SQLite|Redis|Docker|Cloudflare Workers|FastAPI|Node\.js|Flutter|RAG|LLMs|MCP|Linux|Git)\b/g
+        ) || []).slice(0, 6)
+      )
+    );
+    const leadIdentity = fallbackHeadline || "Software Engineering candidate";
+    const roleClause = effectiveRoleTitle ? ` targeting ${effectiveRoleTitle} roles` : "";
+    const stackClause =
+      fallbackTechs.length > 0 ? `, building production systems with ${formatReadableSkillList(fallbackTechs)}` : "";
+    return `${leadIdentity}${roleClause}${stackClause}.`;
   }
 
   // Synthesize grounded capability domains directly from evidenced Vault technologies
@@ -877,7 +921,7 @@ export function adaptSummaryForRole(params: {
     capabilityPillars.push("software systems");
   }
 
-  const normalizedHeadline = headline.replace(/\.+$/, "").trim();
+  const normalizedHeadline = sanitizeProfileHeadline(headline).replace(/\.+$/, "").trim();
   const hasCompEngEdu = params.entries.some(
     (e) => e.entryType === "education" && /computer engineering/i.test(e.title || "")
   );
@@ -888,13 +932,24 @@ export function adaptSummaryForRole(params: {
     ? ` applying for ${effectiveRoleTitle} roles`
     : "";
 
+  const hasInternExp = expEntries.some((e) => /\bintern\b/i.test(e.title || ""));
+  const hasLeadExp = expEntries.some((e) => /\b(?:lead|director|head|chair|founder)\b/i.test(e.title || ""));
+  const expScopeLabel =
+    hasInternExp && hasLeadExp
+      ? "internship and technical leadership experience"
+      : hasInternExp
+        ? "engineering internship experience"
+        : hasLeadExp
+          ? "technical leadership and engineering experience"
+          : "hands-on engineering experience";
+
   let evidenceClause = "";
   if (expSkills.length > 0 && projSkills.length > 0) {
-    evidenceClause = `with internship and technical leadership experience in ${formatReadableSkillList(expSkills)} and project work integrating ${formatReadableSkillList(projSkills)}`;
+    evidenceClause = `with ${expScopeLabel} in ${formatReadableSkillList(expSkills)} and project work integrating ${formatReadableSkillList(projSkills)}`;
   } else if (projSkills.length > 0) {
     evidenceClause =
       expEntries.length > 0
-        ? `with project work building and integrating ${formatReadableSkillList(projSkills)} alongside internship and technical leadership experience`
+        ? `with project work building and integrating ${formatReadableSkillList(projSkills)} alongside ${expScopeLabel}`
         : `with project work building and integrating ${formatReadableSkillList(projSkills)}`;
   } else if (expSkills.length > 0) {
     evidenceClause = `with hands-on experience building systems using ${formatReadableSkillList(expSkills)}`;
@@ -902,16 +957,21 @@ export function adaptSummaryForRole(params: {
     evidenceClause = `with foundational skills in ${formatReadableSkillList(tagOnlySkills)}`;
   }
 
-  const pillarsClause = formatReadableSkillList(capabilityPillars.slice(0, 3));
-  let contextOrigin = "production systems";
-  if (expEntries.length > 0 && projEntries.length > 0) {
-    contextOrigin = "independent projects, college technical leadership, and internship work";
-  } else if (projEntries.length > 0) {
-    contextOrigin = "independent software and AI projects";
-  }
+  // Surface up to one verified scale/reliability highlight directly observed in Vault bullets (no invention)
+  const verifiedMetricMatches = Array.from(
+    new Set(
+      `${expEvidenceText} ${projEvidenceText}`.match(
+        /\b\d[\d,]*\+\s*(?:concurrent users|users|participants|teams|npm downloads|AI IDEs)\b|<\s*\d+\s*ms\s*p95 latency\b/gi
+      ) || []
+    )
+  ).slice(0, 2);
 
+  const pillarsClause = formatReadableSkillList(capabilityPillars.slice(0, 3));
   const sentence1 = `${lead}${roleTargetClause}, ${evidenceClause}.`;
-  const sentence2 = `Focused on building ${pillarsClause} across ${contextOrigin}.`;
+  const sentence2 =
+    verifiedMetricMatches.length > 0
+      ? `Focused on delivering ${pillarsClause}, backed by production scale (${verifiedMetricMatches.join(", ")}).`
+      : `Focused on architecting reliable ${pillarsClause}.`;
 
   return `${sentence1} ${sentence2}`;
 }
@@ -955,13 +1015,55 @@ export function orderSkillsForRole(
 }
 
 /**
- * Extracts deduplicated skills from Career Vault `skill_group`/`skill` entries and orders them
- * by relevance to canonical JD requirements.
+ * Extracts deduplicated, evidence-tiered skills from Career Vault `skill_group`/`skill` entries,
+ * stripping soft-skill fluff and organizing skills into sensible engineering categories ordered
+ * by JD relevance and experience/project evidence provenance.
  */
 export function extractOrderedSkillsFromVault(
-  entries: Array<{ entryType?: string; title?: string | null; bullets?: Array<{ text: string }> | null }>,
+  entries: Array<{
+    entryType?: string;
+    title?: string | null;
+    descriptionContext?: string | null;
+    bullets?: Array<{ text: string }> | null;
+  }>,
   jdKeywords?: string[]
 ): Array<{ name: string; category?: string }> {
+  const rawSkills: Array<{ name: string; category?: string | null }> = [];
+  const experienceTexts: string[] = [];
+  const projectTexts: string[] = [];
+
+  for (const entry of entries) {
+    const combinedText = [
+      entry.title || "",
+      entry.descriptionContext || "",
+      ...(entry.bullets || []).map((b) => b.text),
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    if (entry.entryType === "experience") {
+      experienceTexts.push(combinedText);
+    } else if (entry.entryType === "project") {
+      projectTexts.push(combinedText);
+    } else if (entry.entryType === "skill_group" || entry.entryType === "skill") {
+      for (const b of entry.bullets || []) {
+        rawSkills.push({ name: b.text, category: entry.title || undefined });
+      }
+    }
+  }
+
+  const organized = organizeAndPrioritizeResumeSkills({
+    rawSkills,
+    experienceTexts,
+    projectTexts,
+    jdKeywords,
+  });
+
+  if (organized.length > 0) {
+    return organized.map((s) => ({ name: s.name, category: s.category }));
+  }
+
+  // Fallback for minimalist profiles without categorized tokens
   const skills: Array<{ name: string; category?: string }> = [];
   const seen = new Set<string>();
   for (const entry of entries) {
@@ -990,11 +1092,15 @@ export function selectProjectAnglePoints(input: ProjectAngleInput): ProjectAngle
   const hasTargetRole = jdKeywords.length > 0 || Boolean(effectiveTitle);
 
   const cleanBullets = (input.bullets ?? [])
-    .map((b) => ({ ...b, text: (b.text ?? "").replace(/\s+/g, " ").trim() }))
+    .map((b) => ({ ...b, text: normalizeActionBulletText(b.text ?? "") }))
     .filter((b) => b.text.length > 0);
 
-  const stackLine = cleanBullets.find((b) => isPipeTechStackLine(b.text))?.text ?? null;
-  const contentBullets = cleanBullets.filter((b) => b.text !== stackLine);
+  const stackLine = (input.bullets ?? [])
+    .map((b) => (b.text ?? "").replace(/\s+/g, " ").trim())
+    .find((t) => isPipeTechStackLine(t)) ?? null;
+  const contentBulletsRaw = cleanBullets.filter((b) => b.text.replace(/\.$/, "") !== (stackLine || "").replace(/\.$/, ""));
+  const contentBullets = deduplicateIntraEntryBullets(contentBulletsRaw, 0.45);
+  const roleArchetype = detectTargetRoleArchetype(effectiveTitle, jdKeywords);
 
   const summaryPoints = splitSummaryIntoPoints(input.descriptionContext).filter(
     (sp) => !isDuplicateStatement(sp, contentBullets.map((b) => b.text))
@@ -1048,20 +1154,25 @@ export function selectProjectAnglePoints(input: ProjectAngleInput): ProjectAngle
 
     cand.jdMatches = jdHits.length + titleOverlap;
     cand.domainMatches = domainHits;
+    const bulletQual = scoreBulletTechnicalQuality(cand.text);
+    const vaguePenalty = isVagueGenericProjectBullet(cand.text) ? 14 : 0;
 
     if (hasTargetRole) {
       cand.score =
         cand.jdMatches * 14 +
         cand.domainMatches * 5 +
         (cand.preScore > 0 ? Math.min(cand.preScore, 100) * 0.15 : 0) +
+        Math.round(bulletQual.total * 0.12) +
         (cand.hasMetric ? 2.5 : 0) +
-        (cand.source === "bullet" ? 1.5 : 0);
+        (cand.source === "bullet" ? 1.5 : 0) -
+        vaguePenalty;
     } else {
-      // Without a target JD, preserve user's existing bullets first, only supplementing
-      // from descriptionContext if the user has fewer than maxBullets bullets.
+      // Without a target JD, still rank concrete architecture/implementation above vague marketing pitches
       cand.score =
         (cand.source === "bullet" ? 100 - cand.index : 10 - cand.index) +
-        (cand.hasMetric ? 0.5 : 0);
+        Math.round(bulletQual.total * 0.1) +
+        (cand.hasMetric ? 0.5 : 0) -
+        vaguePenalty;
     }
   }
 
@@ -1072,7 +1183,22 @@ export function selectProjectAnglePoints(input: ProjectAngleInput): ProjectAngle
     return a.index - b.index;
   });
 
-  const picked = ranked.slice(0, maxBullets);
+  // Prefer concrete technical bullets over vague pitch-only statements when concrete alternatives exist
+  const hasConcreteBullet = ranked.some((c) => !isVagueGenericProjectBullet(c.text));
+  const eligibleRanked = hasConcreteBullet
+    ? ranked.filter((c) => !isVagueGenericProjectBullet(c.text))
+    : ranked;
+
+  const dedupedPicked: typeof eligibleRanked = [];
+  for (const cand of eligibleRanked) {
+    if (dedupedPicked.length >= maxBullets) break;
+    // Skip redundant summary/bullet paraphrases inside the same project
+    if (dedupedPicked.some((existing) => isDuplicateStatement(cand.text, [existing.text]))) {
+      continue;
+    }
+    dedupedPicked.push(cand);
+  }
+  const picked = dedupedPicked;
   // Keep original bullet order when two chosen existing bullets tie cleanly, otherwise role relevance order
   const selectedContent = picked.map((c) => c.text);
   const finalBullets = stackLine ? [stackLine, ...selectedContent] : selectedContent;
@@ -1092,8 +1218,12 @@ export function selectProjectAnglePoints(input: ProjectAngleInput): ProjectAngle
   }
 
   const hasQuantifiedImpact = picked.some((p) => p.hasMetric);
+  const archetypeBonus = hasTargetRole
+    ? computeProjectArchetypeBonus(combinedProjectText, roleArchetype)
+    : 0;
   const relevanceScore =
     projectJdEval.weightedScore +
+    archetypeBonus +
     (hasQuantifiedImpact && matchedKeywordSet.size > 0 ? 6 : 0) +
     picked.reduce((sum, item) => sum + item.jdMatches + item.domainMatches, 0);
   // Only grant full confidence bonus when the project has at least some target-role match;

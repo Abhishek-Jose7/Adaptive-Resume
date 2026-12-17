@@ -3,8 +3,9 @@
 import React, { useState, useMemo } from "react";
 import { BankEntry, AchievementBullet } from "@/types/bank";
 import { BulletEditor } from "./BulletEditor";
-import { Plus, Trash2, Edit, AlertTriangle, Sparkles, ArrowUp, ArrowDown } from "lucide-react";
+import { Plus, Trash2, Edit, AlertTriangle, Sparkles, ArrowUp, ArrowDown, ShieldCheck } from "lucide-react";
 import { getBulletSuggestions, parseSkillTokensInput } from "@/lib/services/vaultSuggestionService";
+import { EvidenceGapEngine } from "@/lib/intelligence/evidenceGapEngine";
 
 interface BankEntryCardProps {
   entry: BankEntry;
@@ -22,6 +23,7 @@ interface BankEntryCardProps {
   onMoveProjectDown?: (entryId: string) => Promise<void>;
   onSetProjectConfidenceRank?: (entryId: string, targetRankIndex: number) => Promise<void>;
   onQuantifyBullet?: (entry: BankEntry, bullet: AchievementBullet) => void;
+  onInspectEvidence?: (entry: BankEntry, focusBullet?: AchievementBullet, tab?: "gaps" | "defense") => void;
 }
 
 const typeLabel: Record<string, string> = {
@@ -52,7 +54,15 @@ export function BankEntryCard({
   onMoveProjectDown,
   onSetProjectConfidenceRank,
   onQuantifyBullet,
+  onInspectEvidence,
 }: BankEntryCardProps) {
+  const gapAudit = useMemo(
+    () =>
+      entry.entryType === "experience" || entry.entryType === "project"
+        ? EvidenceGapEngine.auditEntry(entry, 4)
+        : null,
+    [entry]
+  );
   const [isAddingBullet, setIsAddingBullet] = useState(false);
   const [newBulletText, setNewBulletText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -216,6 +226,22 @@ export function BankEntryCard({
                 </button>
               </>
             )}
+          {onInspectEvidence && (entry.entryType === "experience" || entry.entryType === "project") && (
+            <button
+              type="button"
+              onClick={() => onInspectEvidence(entry, undefined, "gaps")}
+              className="btn btn-sm inline-flex items-center gap-1 text-[11px]"
+              title="Inspect technical evidence gaps & interview defensibility"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-stamp" strokeWidth={1.7} />
+              <span className="hidden sm:inline">Gaps &amp; Defense</span>
+              {gapAudit && gapAudit.targetedQuestions.length > 0 && (
+                <span className="font-mono text-[10px] px-1 bg-stamp-soft text-stamp rounded">
+                  {gapAudit.targetedQuestions.length}
+                </span>
+              )}
+            </button>
+          )}
           <button onClick={() => onEdit(entry)} className="btn btn-icon" title="Edit entry">
             <Edit className="h-3.5 w-3.5" strokeWidth={1.7} />
           </button>
@@ -275,6 +301,9 @@ export function BankEntryCard({
                   onUpdate={(updated) => onUpdateBullet(bullet.id, updated)}
                   onDelete={() => onDeleteBullet(bullet.id)}
                   onQuantify={onQuantifyBullet ? () => onQuantifyBullet(entry, bullet) : undefined}
+                  onInspectDefense={
+                    onInspectEvidence ? (b) => onInspectEvidence(entry, b, "defense") : undefined
+                  }
                 />
               );
             })}

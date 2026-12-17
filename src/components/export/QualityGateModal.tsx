@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { QualityGateAuditResult } from "@/types/resume";
 import { PlainTextSerializer } from "@/lib/export/plainTextSerializer";
-import type { PdfExportMode } from "@/lib/export/pdfGenerator";
+import { generateResumePdfBlob, type PdfExportMode } from "@/lib/export/pdfGenerator";
+import { validatePdfExport, type ExportValidationReport } from "@/lib/export/exportValidator";
 import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 
 interface QualityGateModalProps {
@@ -38,6 +39,7 @@ export function QualityGateModal({
   onProceedExport,
 }: QualityGateModalProps) {
   const [audit, setAudit] = useState<QualityGateAuditResult | null>(null);
+  const [pdfCheck, setPdfCheck] = useState<ExportValidationReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [acknowledgedWarnings, setAcknowledgedWarnings] = useState(false);
   const [showAtsPreview, setShowAtsPreview] = useState(false);
@@ -59,6 +61,16 @@ export function QualityGateModal({
       if (!res.ok) throw new Error("Quality Gate audit failed");
       const data = await res.json();
       if (!signal?.aborted) setAudit(data);
+
+      if (currentDoc && !signal?.aborted) {
+        try {
+          const blob = generateResumePdfBlob(currentDoc, { mode: "send" });
+          const report = await validatePdfExport(await blob.arrayBuffer(), currentDoc, { mode: "send" });
+          if (!signal?.aborted) setPdfCheck(report);
+        } catch {
+          // Non-fatal in headless tests lacking canvas/worker globals
+        }
+      }
     } catch (err: any) {
       if (err?.name !== "AbortError" && !signal?.aborted) {
         console.error(err);
@@ -91,13 +103,12 @@ export function QualityGateModal({
         {/* Header */}
         <div className="p-4 bg-sheet border-b border-rule flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg border ${
-              hasCriticalErrors
-                ? "bg-alarm-soft border-alarm/30 text-alarm"
-                : hasWarnings
+            <div className={`p-2 rounded-lg border ${hasCriticalErrors
+              ? "bg-alarm-soft border-alarm/30 text-alarm"
+              : hasWarnings
                 ? "bg-marker-soft border-marker/30 text-marker-dark"
                 : "bg-press-soft border-press/30 text-press"
-            }`}>
+              }`}>
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
@@ -134,13 +145,12 @@ export function QualityGateModal({
           ) : (
             <div className="space-y-4">
               {/* Overall Status Banner */}
-              <div className={`p-4 rounded-lg border flex items-start gap-3 ${
-                hasCriticalErrors
-                  ? "bg-alarm-soft border-alarm/80 text-alarm"
-                  : hasWarnings
+              <div className={`p-4 rounded-lg border flex items-start gap-3 ${hasCriticalErrors
+                ? "bg-alarm-soft border-alarm/80 text-alarm"
+                : hasWarnings
                   ? "bg-marker-soft border-marker/80 text-marker-dark"
                   : "bg-press-soft border-press/80 text-press"
-              }`}>
+                }`}>
                 {hasCriticalErrors ? (
                   <XCircle className="w-5 h-5 text-alarm shrink-0 mt-0.5" />
                 ) : hasWarnings ? (
@@ -153,18 +163,81 @@ export function QualityGateModal({
                     {hasCriticalErrors
                       ? "Export Blocked: Critical Errors Found"
                       : hasWarnings
-                      ? "Passed with Quality Warnings"
-                      : "All Quality Checks Passed (100% Export-Ready)"}
+                        ? "Passed with Quality Warnings"
+                        : "All Quality Checks Passed (100% Export-Ready)"}
                   </h4>
                   <p className="text-xs text-ink mt-1">
                     {hasCriticalErrors
                       ? "Please resolve the critical errors listed below before generating your final PDF or DOCX file."
                       : hasWarnings
-                      ? "Some minor quality or layout warnings were detected. Review and acknowledge to proceed."
-                      : "Document structure, ATS keywords, links, and dates conform strictly to resume standards."}
+                        ? "Some minor quality or layout warnings were detected. Review and acknowledge to proceed."
+                        : "Document structure, ATS keywords, links, and dates conform strictly to resume standards."}
                   </p>
                 </div>
               </div>
+
+              {/* 10-Dimension Quality Evaluation + PDF Extraction Check */}
+              {audit.qualityEvaluation && (
+                <div className="p-3.5 rounded-lg border border-rule bg-sheet space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-graphite">
+                        Intrinsic Resume Quality (Separate from JD Match)
+                      </span>
+                      <div className="text-sm font-bold text-ink mt-0.5">
+                        {audit.qualityEvaluation.overallScore}/100 · Grade {audit.qualityEvaluation.grade}
+                        {typeof audit.qualityEvaluation.jdMatchScore === "number" && (
+                          <span className="ml-2 text-xs font-normal text-graphite">
+                            (JD Match: {audit.qualityEvaluation.jdMatchScore}%)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {pdfCheck && (
+                      <div className="text-[11px] font-mono px-2.5 py-1 border border-rule bg-paper text-ink rounded">
+                        PDF Verified: {pdfCheck.pageCount}p · {pdfCheck.readingOrderValid ? "Order OK" : "Order Issue"} · {pdfCheck.hyperlinksValid ? "Links OK" : "Links Issue"}
+                      </div>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                    {Object.values(audit.qualityEvaluation.dimensions).map((dim) => (
+                      <div
+                        key={dim.key}
+                        className="p-1.5 border border-rule bg-paper text-[10px]"
+                        title={[dim.summary, dim.ceilingApplied, ...(dim.evidence || [])].filter(Boolean).join(" | ")}
+                      >
+                        <div className="text-graphite truncate">{dim.label}</div>
+                        <div className="font-mono font-bold text-ink">{dim.score}/10</div>
+                      </div>
+                    ))}
+                  </div>
+                  {audit.qualityEvaluation.methodology?.disclaimer && (
+                    <p className="text-[10px] text-graphite italic">
+                      {audit.qualityEvaluation.methodology.disclaimer}
+                    </p>
+                  )}
+                  {audit.qualityEvaluation.recommendations.length > 0 && (
+                    <div className="space-y-1.5 pt-1 border-t border-rule">
+                      <div className="text-[11px] font-semibold text-ink">Actionable Quality Improvements</div>
+                      {audit.qualityEvaluation.recommendations.slice(0, 4).map((rec, i) => (
+                        <div key={i} className="p-2 bg-paper border border-rule text-[11px] space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-ink uppercase font-mono text-[10px]">{rec.affectedSection}</span>
+                            {rec.requiresUserEvidence && (
+                              <span className="px-1.5 py-0.5 bg-stamp-soft text-stamp font-mono text-[9px] rounded">
+                                Requires User Evidence
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-ink font-medium">{rec.whatIsWrong}</div>
+                          <div className="text-graphite">Why: {rec.whyItMatters}</div>
+                          <div className="text-stamp">Fix: {rec.recommendedChange}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Critical Errors List */}
               {hasCriticalErrors && (() => {
@@ -176,18 +249,18 @@ export function QualityGateModal({
                     </h5>
                     <div className="space-y-1.5">
                       {errList.map((err, idx) => (
-                      <div
-                        key={idx}
-                        className="p-2.5 bg-alarm-soft border border-alarm/60 rounded-lg text-xs text-alarm flex items-start gap-2"
-                      >
-                        <span className="font-mono text-alarm font-bold shrink-0">[{err.rule}]</span>
-                        <span>{err.message}</span>
-                      </div>
-                    ))}
+                        <div
+                          key={idx}
+                          className="p-2.5 bg-alarm-soft border border-alarm/60 rounded-lg text-xs text-alarm flex items-start gap-2"
+                        >
+                          <span className="font-mono text-alarm font-bold shrink-0">[{err.rule}]</span>
+                          <span>{err.message}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              );
-            })()}
+                );
+              })()}
 
               {/* Warnings List */}
               {hasWarnings && (

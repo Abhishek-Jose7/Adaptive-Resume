@@ -1009,16 +1009,30 @@ When you apply, you will be considered for Student Researcher positions across G
     expect(mixedSummary).toContain("project work integrating LLMs, RAG, Embeddings, and MCP");
     expect(mixedSummary).not.toContain("aligned for Backend & AI Systems Engineering Intern work");
 
-    const authenticVaultSummary =
+    const genericMotivationalSummary =
       "Third-year Computer Engineering student who likes building things that actually get used. Worked across full-stack development, AI/ML, GenAI, and backend systems, from building products independently to developing technology for college events and hackathons. Enjoys figuring out problems from scratch, picking up new tools quickly, and turning ideas into working products.";
-    const preservedSummary = adaptSummaryForRole({
-      rawSummary: authenticVaultSummary,
+    const cleanedSummary = adaptSummaryForRole({
+      rawSummary: genericMotivationalSummary,
       headline: "Third-year Computer Engineering student",
       entries: vaultEntries,
       jdKeywords,
       jdTitle: "Student Researcher",
     });
-    expect(preservedSummary).toBe(authenticVaultSummary);
+    expect(cleanedSummary).not.toContain("likes building things");
+    expect(cleanedSummary).not.toContain("picking up new tools quickly");
+    expect(cleanedSummary).not.toContain("turning ideas into working products");
+    expect(cleanedSummary).toContain("Student Researcher");
+
+    const conciseTechnicalSummary =
+      "Third-year Computer Engineering student specializing in distributed backend systems and RAG evaluation pipelines for Student Researcher roles, shipping ACID SQLite CLI tooling and Redis-backed event infrastructure.";
+    const preservedSummary = adaptSummaryForRole({
+      rawSummary: conciseTechnicalSummary,
+      headline: "Third-year Computer Engineering student",
+      entries: vaultEntries,
+      jdKeywords,
+      jdTitle: "Student Researcher",
+    });
+    expect(preservedSummary).toBe(conciseTechnicalSummary);
 
     const rankedProjects = sortProjectsByConfidenceAndRelevance(
       vaultEntries.filter((e) => e.entryType === "project"),
