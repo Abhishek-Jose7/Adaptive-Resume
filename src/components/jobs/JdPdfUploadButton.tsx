@@ -10,6 +10,8 @@ interface JdPdfUploadButtonProps {
   className?: string;
   compact?: boolean;
   label?: string;
+  busyLabel?: string;
+  documentKind?: "job description" | "resume" | "document";
 }
 
 export function JdPdfUploadButton({
@@ -17,6 +19,8 @@ export function JdPdfUploadButton({
   className,
   compact = false,
   label = "Upload JD PDF",
+  busyLabel,
+  documentKind = "job description",
 }: JdPdfUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -24,7 +28,7 @@ export function JdPdfUploadButton({
 
   const handleFile = async (file: File) => {
     if (file.size > 10 * 1024 * 1024) {
-      setFeedback({ type: "error", text: "JD file exceeds the 10 MB limit." });
+      setFeedback({ type: "error", text: `File exceeds the 10 MB limit.` });
       return;
     }
 
@@ -106,16 +110,16 @@ export function JdPdfUploadButton({
             : "");
         const fallbackText = String(ocrRaw || directText).trim();
         if (fallbackText.length < 15) {
-          throw new Error(`No readable job description text found in "${file.name}".`);
+          throw new Error(`No readable ${documentKind} text found in "${file.name}".`);
         }
         onExtractedText(fallbackText, { filename: file.name, pageCount: parsed.pageCount });
-        setFeedback({ type: "ok", text: `Extracted scanned JD from ${file.name}` });
+        setFeedback({ type: "ok", text: `Extracted scanned ${documentKind} from ${file.name}` });
         return;
       }
 
-      throw new Error("Please select a .pdf, .docx, or .txt job description file.");
+      throw new Error(`Please select a .pdf, .docx, or .txt ${documentKind} file.`);
     } catch (err: any) {
-      setFeedback({ type: "error", text: err?.message || "Failed to read job description file." });
+      setFeedback({ type: "error", text: err?.message || `Failed to read ${documentKind} file.` });
     } finally {
       setBusy(false);
       if (inputRef.current) {
@@ -145,10 +149,10 @@ export function JdPdfUploadButton({
             ? "inline-flex items-center gap-1.5 rounded border border-rule bg-paper px-2.5 py-1.5 text-[11.5px] font-semibold text-ink hover:border-ink hover:bg-paper-deep disabled:opacity-50 transition-colors cursor-pointer"
             : "inline-flex items-center gap-1.5 rounded border border-rule bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-ink hover:bg-paper-alt disabled:opacity-50 transition-colors cursor-pointer"
         }
-        title="Upload a job description PDF, DOCX, or text file"
+        title={`Upload a ${documentKind} PDF, DOCX, or text file`}
       >
         {busy ? <InlineSpinner className="h-3.5 w-3.5" /> : <FileUp className="h-3.5 w-3.5 text-stamp" strokeWidth={1.9} />}
-        <span>{busy ? "Reading JD…" : label}</span>
+        <span>{busy ? (busyLabel || (documentKind === "job description" ? "Reading JD…" : "Reading file…")) : label}</span>
       </button>
 
       {feedback && (

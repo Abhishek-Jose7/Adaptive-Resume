@@ -5,28 +5,39 @@ import Link from "next/link";
 import { fetchWithTimeout } from "@/lib/utils/fetchWithTimeout";
 import {
   BrainCircuit,
+  Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Compass,
   FileCode2,
+  FileText,
   Flame,
+  Layers,
   Lightbulb,
+  Link2,
   MessageSquareText,
   Send,
   ShieldAlert,
   Sparkles,
+  Target,
   Zap,
 } from "lucide-react";
 import type {
+  InterviewAlignmentMap,
   InterviewChatAction,
   InterviewChatHistoryTurn,
   InterviewChatMode,
   InterviewCoachReply,
   InterviewEvaluation,
   InterviewQaCard,
+  ResumeProjectLinkItem,
 } from "@/lib/services/interviewChatService";
-import { getCachedVaultSnapshot, fetchInterviewChatCached, getCachedInterviewChat } from "@/lib/cache/vaultClientCache";
+import {
+  getCachedVaultSnapshot,
+  fetchInterviewChatCached,
+  getCachedInterviewChat,
+} from "@/lib/cache/vaultClientCache";
 import { InlineSpinner, ShimmerBar } from "@/components/ui/LoadingSkeletons";
 import { JdPdfUploadButton } from "@/components/jobs/JdPdfUploadButton";
 
@@ -44,6 +55,13 @@ interface TargetJobOption {
   company: string | null;
 }
 
+interface GeneratedResumeOption {
+  id: string;
+  title: string;
+  jobId: string | null;
+  updatedAt?: string;
+}
+
 interface ChatTimelineItem {
   id: string;
   role: "user" | "assistant";
@@ -57,16 +75,16 @@ const MODE_META: Record<
   { label: string; shortLabel: string }
 > = {
   mock_griller: {
-    label: "Mock Griller",
-    shortLabel: "Mock Griller",
+    label: "Mock Interview",
+    shortLabel: "Mock Interview",
   },
   active_qa: {
-    label: "Active Q&A",
-    shortLabel: "Active Q&A",
+    label: "Guided Q&A",
+    shortLabel: "Guided Q&A",
   },
   system_design: {
-    label: "System Design",
-    shortLabel: "System Design",
+    label: "Deep Architecture",
+    shortLabel: "Architecture",
   },
 };
 
@@ -77,10 +95,23 @@ function shortTitle(title: string): string {
 export function SkillsInterviewChat() {
   const [mode, setMode] = useState<InterviewChatMode>("mock_griller");
   const [focusEntryId, setFocusEntryId] = useState<string | null>(null);
+
+  // Target Job Description state (saved job OR pasted/uploaded JD)
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [showCustomJd, setShowCustomJd] = useState(false);
   const [customJdText, setCustomJdText] = useState("");
   const [appliedCustomJd, setAppliedCustomJd] = useState("");
+
+  // Submitted Resume state (generated resume OR uploaded/pasted resume sent to company)
+  const [selectedResumeId, setSelectedResumeId] = useState<string>("");
+  const [showCustomResume, setShowCustomResume] = useState(false);
+  const [customResumeText, setCustomResumeText] = useState("");
+  const [appliedCustomResume, setAppliedCustomResume] = useState("");
+  const [uploadedResumeName, setUploadedResumeName] = useState<string>("");
+
+  // Setup panel open state: starts open when user needs to pick/paste JD & resume cleanly
+  const [setupOpen, setSetupOpen] = useState(true);
+  const [alignmentExpanded, setAlignmentExpanded] = useState(true);
 
   const [focusOptions, setFocusOptions] = useState<FocusOption[]>(() => {
     const cached = getCachedVaultSnapshot()?.items || [];
@@ -95,8 +126,10 @@ export function SkillsInterviewChat() {
       }));
   });
   const [jobOptions, setJobOptions] = useState<TargetJobOption[]>([]);
+  const [resumeOptions, setResumeOptions] = useState<GeneratedResumeOption[]>([]);
   const [timeline, setTimeline] = useState<ChatTimelineItem[]>([]);
   const [qaDeck, setQaDeck] = useState<InterviewQaCard[]>([]);
+  const [alignmentMap, setAlignmentMap] = useState<InterviewAlignmentMap | null>(null);
 
   const [bootstrapping, setBootstrapping] = useState(true);
   const [thinking, setThinking] = useState(false);
@@ -110,8 +143,7 @@ export function SkillsInterviewChat() {
 
   // Optional project implementation context (GitHub README/files + user architecture notes)
   const [showContextDrawer, setShowContextDrawer] = useState(false);
-  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
-  const [mobileSection, setMobileSection] = useState<"coach" | "deck">("coach");
+  const [mobileSection, setMobileSection] = useState<"setup" | "coach" | "deck">("coach");
   const [repoUrlInput, setRepoUrlInput] = useState("");
   const [fetchingRepo, setFetchingRepo] = useState(false);
   const [repoFetchError, setRepoFetchError] = useState<string | null>(null);
@@ -123,7 +155,8 @@ export function SkillsInterviewChat() {
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
   const activeContextKey = focusEntryId || "__global__";
-  const activeAttachedContext = contextNotesByKey[activeContextKey] || contextNotesByKey["__global__"] || "";
+  const activeAttachedContext =
+    contextNotesByKey[activeContextKey] || contextNotesByKey["__global__"] || "";
 
   useEffect(() => {
     try {
@@ -188,6 +221,8 @@ export function SkillsInterviewChat() {
       nextFocusEntryId?: string | null;
       nextJobId?: string;
       nextCustomJd?: string;
+      nextResumeId?: string;
+      nextSubmittedResumeText?: string;
       nextAttachedContext?: string;
       userMessage?: string;
       baseTimeline: ChatTimelineItem[];
@@ -198,6 +233,12 @@ export function SkillsInterviewChat() {
       const effectiveJobId = params.nextJobId !== undefined ? params.nextJobId : selectedJobId;
       const effectiveCustomJd =
         params.nextCustomJd !== undefined ? params.nextCustomJd : appliedCustomJd;
+      const effectiveResumeId =
+        params.nextResumeId !== undefined ? params.nextResumeId : selectedResumeId;
+      const effectiveSubmittedResume =
+        params.nextSubmittedResumeText !== undefined
+          ? params.nextSubmittedResumeText
+          : appliedCustomResume;
       const effectiveContextKey = effectiveFocus || "__global__";
       const attachedCtx =
         params.nextAttachedContext !== undefined
@@ -215,6 +256,8 @@ export function SkillsInterviewChat() {
             focusEntryId: effectiveFocus,
             jobId: effectiveCustomJd.trim() ? null : effectiveJobId || null,
             customJdText: effectiveCustomJd.trim() || null,
+            resumeId: effectiveSubmittedResume.trim() ? null : effectiveResumeId || null,
+            submittedResumeText: effectiveSubmittedResume.trim() || null,
             attachedContext: attachedCtx.trim() || null,
             userMessage: params.userMessage,
             history: buildHistoryPayload(params.baseTimeline),
@@ -228,7 +271,16 @@ export function SkillsInterviewChat() {
       }
       return payload.reply as InterviewCoachReply;
     },
-    [appliedCustomJd, buildHistoryPayload, contextNotesByKey, focusEntryId, mode, selectedJobId]
+    [
+      appliedCustomJd,
+      appliedCustomResume,
+      buildHistoryPayload,
+      contextNotesByKey,
+      focusEntryId,
+      mode,
+      selectedJobId,
+      selectedResumeId,
+    ]
   );
 
   const persistContextNotes = (nextMap: Record<string, string>) => {
@@ -271,10 +323,89 @@ export function SkillsInterviewChat() {
     }
   };
 
-  // Fast bootstrap: hydrate immediately from client cache, then upgrade with live Groq/AI reasoning
+  const triggerActiveKickoff = useCallback(
+    async (overrides?: {
+      nextMode?: InterviewChatMode;
+      nextFocusEntryId?: string | null;
+      nextJobId?: string;
+      nextCustomJd?: string;
+      nextResumeId?: string;
+      nextSubmittedResumeText?: string;
+      nextAttachedContext?: string;
+      openingPrompt?: string;
+    }) => {
+      userInteractedRef.current = true;
+      setError(null);
+      setThinking(true);
+      try {
+        const reply = await requestCoachTurn({
+          action: overrides?.openingPrompt ? "message" : "kickoff",
+          nextMode: overrides?.nextMode,
+          nextFocusEntryId: overrides?.nextFocusEntryId,
+          nextJobId: overrides?.nextJobId,
+          nextCustomJd: overrides?.nextCustomJd,
+          nextResumeId: overrides?.nextResumeId,
+          nextSubmittedResumeText: overrides?.nextSubmittedResumeText,
+          nextAttachedContext: overrides?.nextAttachedContext,
+          userMessage: overrides?.openingPrompt,
+          baseTimeline: [],
+        });
+        if (reply) {
+          setTimeline((prev) => [
+            ...prev,
+            {
+              id: `coach_${Date.now()}`,
+              role: "assistant",
+              content: `${reply.message}\n\nQuestion: ${reply.nextQuestion.question}`,
+              reply,
+              timestamp: new Date().toISOString(),
+            },
+          ]);
+          if (reply.qaDeck?.length) {
+            setQaDeck(reply.qaDeck);
+          }
+          if (reply.alignmentMap) {
+            setAlignmentMap(reply.alignmentMap);
+          }
+        }
+      } catch (err: any) {
+        setError(err?.message || "Could not prepare interview session.");
+      } finally {
+        setThinking(false);
+      }
+    },
+    [requestCoachTurn]
+  );
+
+  // Fast bootstrap: hydrate from cache, check URL query params (?jobId=&resumeId=), and upgrade via AI
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+
+    let queryJobId = "";
+    let queryResumeId = "";
+    let pendingOverviewJd = "";
+
+    if (typeof window !== "undefined") {
+      const search = new URLSearchParams(window.location.search);
+      queryJobId = search.get("jobId") || "";
+      queryResumeId = search.get("resumeId") || "";
+      try {
+        pendingOverviewJd = window.sessionStorage.getItem("pending_interview_jd") || "";
+        if (pendingOverviewJd) {
+          window.sessionStorage.removeItem("pending_interview_jd");
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (queryJobId) setSelectedJobId(queryJobId);
+    if (queryResumeId) setSelectedResumeId(queryResumeId);
+    if (pendingOverviewJd.trim().length >= 15) {
+      setCustomJdText(pendingOverviewJd);
+      setAppliedCustomJd(pendingOverviewJd.trim());
+    }
 
     const applyInitialChatPayload = (payload: any) => {
       if (Array.isArray(payload?.focusOptions)) {
@@ -283,9 +414,12 @@ export function SkillsInterviewChat() {
       if (Array.isArray(payload?.jobs)) {
         setJobOptions(payload.jobs);
       }
+      if (Array.isArray(payload?.resumes)) {
+        setResumeOptions(payload.resumes);
+      }
 
       const initialReply = payload?.initialReply as InterviewCoachReply | undefined;
-      if (initialReply && !userInteractedRef.current) {
+      if (initialReply && !userInteractedRef.current && !queryJobId && !queryResumeId && !pendingOverviewJd) {
         const initialItem: ChatTimelineItem = {
           id: `coach_init_${Date.now()}`,
           role: "assistant",
@@ -294,9 +428,11 @@ export function SkillsInterviewChat() {
           timestamp: new Date().toISOString(),
         };
         setTimeline((prev) => (prev.length > 0 ? prev : [initialItem]));
-        const nextDeck = initialReply.qaDeck;
-        if (nextDeck && nextDeck.length > 0) {
-          setQaDeck((prev) => (prev.length > 0 ? prev : nextDeck));
+        if (initialReply.qaDeck?.length) {
+          setQaDeck((prev) => (prev.length > 0 ? prev : initialReply.qaDeck!));
+        }
+        if (initialReply.alignmentMap) {
+          setAlignmentMap((prev) => prev || initialReply.alignmentMap!);
         }
         setBootstrapping(false);
         return initialReply;
@@ -311,7 +447,10 @@ export function SkillsInterviewChat() {
 
     (async () => {
       try {
-        const payload = await fetchInterviewChatCached<any>({ signal: controller.signal });
+        const payload = await fetchInterviewChatCached<any>({
+          signal: controller.signal,
+          forceRefresh: Boolean(queryJobId || queryResumeId),
+        });
         if (cancelled) return;
 
         const appliedReply = applyInitialChatPayload(payload);
@@ -319,25 +458,35 @@ export function SkillsInterviewChat() {
           setBootstrapping(false);
         }
 
-        // Proactively upgrade opening kickoff with live Groq/AI reasoning if user hasn't started typing yet
-        if ((payload?.focusOptions || []).length > 0 && !userInteractedRef.current) {
+        const hasPreloadedTarget = Boolean(
+          queryJobId || queryResumeId || pendingOverviewJd.trim().length >= 15
+        );
+
+        if (hasPreloadedTarget || ((payload?.focusOptions || []).length > 0 && !userInteractedRef.current)) {
           setAiUpgrading(true);
           try {
+            const linkedJobFromResume =
+              !queryJobId && queryResumeId && Array.isArray(payload?.resumes)
+                ? payload.resumes.find((r: GeneratedResumeOption) => r.id === queryResumeId)?.jobId || ""
+                : "";
+            const effectiveInitJobId = queryJobId || linkedJobFromResume;
+            if (effectiveInitJobId && !queryJobId) {
+              setSelectedJobId(effectiveInitJobId);
+            }
+
             const aiReply = await requestCoachTurn({
               action: "kickoff",
               nextMode: "mock_griller",
               nextFocusEntryId: null,
-              nextJobId: "",
-              nextCustomJd: "",
+              nextJobId: effectiveInitJobId,
+              nextCustomJd: pendingOverviewJd.trim() || "",
+              nextResumeId: queryResumeId,
+              nextSubmittedResumeText: "",
               nextAttachedContext: "",
               baseTimeline: [],
             }).catch(() => null);
-            if (
-              !cancelled &&
-              aiReply &&
-              aiReply.source === "ai_grounded" &&
-              !userInteractedRef.current
-            ) {
+
+            if (!cancelled && aiReply && (!userInteractedRef.current || hasPreloadedTarget)) {
               setTimeline([
                 {
                   id: `coach_ai_${Date.now()}`,
@@ -350,16 +499,19 @@ export function SkillsInterviewChat() {
               if (aiReply.qaDeck?.length) {
                 setQaDeck(aiReply.qaDeck);
               }
+              if (aiReply.alignmentMap) {
+                setAlignmentMap(aiReply.alignmentMap);
+              }
             }
           } catch {
-            // Silent fallback: deterministic opening is already live!
+            // Silent fallback: deterministic opening is live
           } finally {
             if (!cancelled) setAiUpgrading(false);
           }
         }
       } catch (err: any) {
         if (!cancelled && err?.name !== "AbortError") {
-          setError(err?.message || "Could not load your Career Vault for interview chat.");
+          setError(err?.message || "Could not load your Career Vault for interview prep.");
         }
       } finally {
         if (!cancelled) setBootstrapping(false);
@@ -372,48 +524,6 @@ export function SkillsInterviewChat() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const triggerActiveKickoff = async (overrides?: {
-    nextMode?: InterviewChatMode;
-    nextFocusEntryId?: string | null;
-    nextJobId?: string;
-    nextCustomJd?: string;
-    nextAttachedContext?: string;
-  }) => {
-    userInteractedRef.current = true;
-    setError(null);
-    setThinking(true);
-    try {
-      const reply = await requestCoachTurn({
-        action: "kickoff",
-        nextMode: overrides?.nextMode,
-        nextFocusEntryId: overrides?.nextFocusEntryId,
-        nextJobId: overrides?.nextJobId,
-        nextCustomJd: overrides?.nextCustomJd,
-        nextAttachedContext: overrides?.nextAttachedContext,
-        baseTimeline: [],
-      });
-      if (reply) {
-        setTimeline((prev) => [
-          ...prev,
-          {
-            id: `coach_${Date.now()}`,
-            role: "assistant",
-            content: `${reply.message}\n\nQuestion: ${reply.nextQuestion.question}`,
-            reply,
-            timestamp: new Date().toISOString(),
-          },
-        ]);
-        if (reply.qaDeck?.length) {
-          setQaDeck(reply.qaDeck);
-        }
-      }
-    } catch (err: any) {
-      setError(err?.message || "Could not switch interview focus.");
-    } finally {
-      setThinking(false);
-    }
-  };
 
   const handleSendMessage = async (
     customText?: string,
@@ -431,8 +541,8 @@ export function SkillsInterviewChat() {
       (action === "model_answer"
         ? "Show me a model Vault-grounded answer for this question."
         : action === "hint"
-          ? "Give me a hint grounded in my Vault."
-          : "Hit me with a fresh interview question.");
+          ? "Give me a hint grounded in my Vault and resume."
+          : "Hit me with a fresh interview question linking my resume to this job.");
 
     const userItem: ChatTimelineItem = {
       id: `user_${Date.now()}`,
@@ -462,6 +572,9 @@ export function SkillsInterviewChat() {
             timestamp: new Date().toISOString(),
           },
         ]);
+        if (reply.alignmentMap) {
+          setAlignmentMap(reply.alignmentMap);
+        }
       }
     } catch (err: any) {
       setError(err?.message || "Interview coach hit an error. Please try again.");
@@ -487,7 +600,7 @@ export function SkillsInterviewChat() {
       talkingPoints: [card.sourceTitle, `Expected follow-up: ${card.followUpProbe}`],
       suggestedReplies: [
         "Give me a model STAR answer",
-        "Give me a hint from my Vault",
+        "Give me a hint from my resume",
         "Grill me harder on failure modes",
       ],
     };
@@ -506,101 +619,134 @@ export function SkillsInterviewChat() {
     composerRef.current?.focus();
   };
 
+  const handleDrillProjectLink = (proj: ResumeProjectLinkItem) => {
+    const matchingVault = focusOptions.find(
+      (f) =>
+        f.title.toLowerCase().includes(proj.title.toLowerCase()) ||
+        proj.title.toLowerCase().includes(shortTitle(f.title).toLowerCase())
+    );
+    if (matchingVault) {
+      setFocusEntryId(matchingVault.id);
+    }
+    setMobileSection("coach");
+    void handleSendMessage(
+      `Drill me specifically on "${proj.title}" from my resume${
+        proj.matchedJdSkills.length > 0
+          ? ` and how it proves ${proj.matchedJdSkills.join(", ")} for this job.`
+          : " and how it supports this role."
+      }`,
+      "message"
+    );
+  };
+
+  const handleBuildCustomPrep = () => {
+    const nextCustomJd = customJdText.trim();
+    const nextCustomResume = customResumeText.trim();
+
+    if (nextCustomJd.length >= 15) {
+      setAppliedCustomJd(nextCustomJd);
+      setShowCustomJd(false);
+    } else if (!nextCustomJd) {
+      setAppliedCustomJd("");
+    }
+
+    if (nextCustomResume.length >= 20) {
+      setAppliedCustomResume(nextCustomResume);
+      setShowCustomResume(false);
+    } else if (!nextCustomResume) {
+      setAppliedCustomResume("");
+    }
+
+    setAlignmentExpanded(true);
+    setMobileSection("coach");
+    void triggerActiveKickoff({
+      nextJobId: nextCustomJd.length >= 15 ? "" : selectedJobId,
+      nextCustomJd: nextCustomJd.length >= 15 ? nextCustomJd : "",
+      nextResumeId: nextCustomResume.length >= 20 ? "" : selectedResumeId,
+      nextSubmittedResumeText: nextCustomResume.length >= 20 ? nextCustomResume : "",
+    });
+  };
+
   const activeProviderLabel =
     aiUpgrading
-      ? "Upgrading opener with AI..."
+      ? "Preparing w/ AI..."
       : latestReply?.providerLabel || "Active Vault Coach";
 
-  const selectedFocusLabel = focusEntryId
-    ? shortTitle(focusOptions.find((f) => f.id === focusEntryId)?.title || "Selected Focus")
-    : "All Experience";
+  const activeJobLabel = appliedCustomJd
+    ? `Custom JD (${alignmentMap?.roleTitle || "Pasted/Uploaded"})`
+    : selectedJobId
+      ? jobOptions.find((j) => j.id === selectedJobId)?.title || "Saved Role"
+      : "General Role (Any Field)";
 
-  return (
-    <div className="md:-mt-4 space-y-2.5">
-      {/* Mobile Quick Guide + Practice vs Q&A Deck Switcher (< 768px) */}
-      <div className="md:hidden space-y-2">
-        <div className="panel px-3 py-2 flex items-center justify-between gap-2 bg-paper">
-          <div className="min-w-0">
-            <p className="text-[12px] font-bold text-ink leading-tight">
-              {MODE_META[mode].label} · {selectedFocusLabel}
-            </p>
-            <p className="text-[11px] text-graphite truncate mt-0.5">
-              Read a question below, type your answer, get instant feedback.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setMobileControlsOpen((v) => !v)}
-            className="shrink-0 inline-flex items-center gap-1 rounded border border-rule bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ink"
-          >
-            {mobileControlsOpen ? "Done" : "Change Mode / Role"}
-            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mobileControlsOpen ? "rotate-180" : ""}`} />
-          </button>
-        </div>
+  const activeResumeLabel = appliedCustomResume
+    ? uploadedResumeName || "Uploaded / Pasted Resume"
+    : selectedResumeId
+      ? resumeOptions.find((r) => r.id === selectedResumeId)?.title || "Generated Resume"
+      : "Career Vault";
 
-        <div className="grid grid-cols-2 gap-1.5 rounded border border-rule bg-paper-alt p-1">
-          <button
-            type="button"
-            onClick={() => setMobileSection("coach")}
-            className={`rounded py-1.5 text-[12px] font-bold transition ${
-              mobileSection === "coach"
-                ? "bg-[#10241c] text-[#eee9df]"
-                : "text-graphite"
-            }`}
-          >
-            Practice Coach
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileSection("deck")}
-            className={`rounded py-1.5 text-[12px] font-bold transition ${
-              mobileSection === "deck"
-                ? "bg-[#10241c] text-[#eee9df]"
-                : "text-graphite"
-            }`}
-          >
-            Q&amp;A Cards ({qaDeck.length})
-          </button>
-        </div>
-      </div>
+  const hasJdAttached = Boolean(appliedCustomJd.trim() || selectedJobId);
+  const hasResumeAttached = Boolean(appliedCustomResume.trim() || selectedResumeId);
 
-      {/* Control Bar: always visible on desktop, expandable on mobile */}
-      <section className={`panel px-3.5 py-2 ${mobileControlsOpen ? "block" : "hidden md:block"}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="hidden md:flex flex-wrap items-center gap-2 min-w-0">
+  const setupAndLinkPanel = (
+    <section className="panel p-3.5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-sm bg-[#10241c] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-[#e6f45c] uppercase shrink-0">
               <Flame className="h-3 w-3" />
-              Chat w/ Skills
+              Prepare for Interview
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-sm border border-rule bg-paper-alt px-2 py-0.5 font-mono text-[10.5px] font-medium text-ink truncate max-w-[240px]">
+            <span className="inline-flex items-center gap-1.5 rounded-sm border border-rule bg-paper-alt px-2 py-0.5 font-mono text-[10.5px] font-medium text-ink truncate max-w-[260px]">
               {aiUpgrading && <InlineSpinner className="h-3 w-3" />}
               <BrainCircuit className="h-3 w-3 shrink-0 text-ink" />
               <span className="truncate">{activeProviderLabel}</span>
             </span>
           </div>
+          <p className="mt-1 text-xs text-graphite">
+            Pair <strong>any target JD</strong> (saved, pasted, or PDF) with{" "}
+            <strong>the exact resume you sent</strong> (a generated resume or any uploaded PDF/DOCX) to see how your projects link to what this company wants.
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
-            <div className="inline-flex rounded-sm border border-rule bg-paper-alt p-0.5 w-full sm:w-auto justify-between">
-              {(Object.keys(MODE_META) as InterviewChatMode[]).map((mKey) => {
-                const meta = MODE_META[mKey];
-                const isSelected = mode === mKey;
-                return (
-                  <button
-                    key={mKey}
-                    type="button"
-                    onClick={() => {
-                      if (mode === mKey) return;
-                      setMode(mKey);
-                      triggerActiveKickoff({ nextMode: mKey });
-                    }}
-                    className={`flex-1 sm:flex-none rounded-sm px-2.5 py-1 text-[11px] font-bold transition whitespace-nowrap ${
-                      isSelected ? "bg-ink text-[#e6f45c]" : "text-graphite hover:text-ink"
-                    }`}
-                  >
-                    {meta.shortLabel}
-                  </button>
-                );
-              })}
+        <button
+          type="button"
+          onClick={() => setSetupOpen((v) => !v)}
+          className="hidden lg:inline-flex items-center gap-1 rounded border border-rule bg-paper-alt px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-ink"
+        >
+          {setupOpen ? "Collapse setup" : "Change JD / Resume"}
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${setupOpen ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+
+      {setupOpen && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 border-t border-rule pt-3">
+          {/* 1. Target Job Description Picker / Uploader */}
+          <div className="rounded border border-rule bg-paper-alt/70 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider font-mono text-ink flex items-center gap-1.5">
+                <Target className="h-3.5 w-3.5 text-stamp" />
+                1. Job Description (JD)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <JdPdfUploadButton
+                  compact
+                  label="Upload JD PDF"
+                  documentKind="job description"
+                  onExtractedText={(txt) => {
+                    setCustomJdText(txt);
+                    setAppliedCustomJd(txt.trim());
+                    setShowCustomJd(true);
+                    setSelectedJobId("");
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCustomJd((v) => !v)}
+                  className="rounded border border-rule bg-white px-2 py-1 text-[11px] font-semibold text-ink hover:border-ink"
+                >
+                  {showCustomJd ? "Hide box" : appliedCustomJd ? "Edit pasted JD" : "Paste JD"}
+                </button>
+              </div>
             </div>
 
             <select
@@ -614,10 +760,10 @@ export function SkillsInterviewChat() {
                 }
                 setShowCustomJd(false);
                 setAppliedCustomJd("");
+                setCustomJdText("");
                 setSelectedJobId(val);
-                triggerActiveKickoff({ nextJobId: val, nextCustomJd: "" });
               }}
-              className="w-full sm:w-auto rounded-sm border border-rule bg-white px-2 py-1 text-[11px] font-medium text-ink focus:border-ink focus:outline-none sm:max-w-[185px]"
+              className="w-full min-h-[38px] rounded border border-rule bg-white px-2.5 py-1.5 text-sm sm:text-xs font-medium text-ink focus:border-ink focus:outline-none"
             >
               <option value="">General Role (Any Field)</option>
               {jobOptions.map((job) => (
@@ -626,217 +772,511 @@ export function SkillsInterviewChat() {
                   {job.company ? ` @ ${job.company}` : ""}
                 </option>
               ))}
-              {appliedCustomJd && <option value="__custom__">Custom JD (Active)</option>}
+              {appliedCustomJd && <option value="__custom__">Uploaded / Pasted JD (Active)</option>}
             </select>
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowCustomJd((v) => !v);
-                setShowContextDrawer(false);
-              }}
-              className={`rounded-sm border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${appliedCustomJd
-                ? "border-ink bg-[#e6f45c] text-ink"
-                : "border-rule bg-paper-alt text-ink hover:border-ink"
-                }`}
-            >
-              {showCustomJd ? "Close JD" : appliedCustomJd ? "JD Attached" : "+ Paste JD"}
-            </button>
+            {(showCustomJd || appliedCustomJd) && (
+              <div className="space-y-1.5">
+                <textarea
+                  rows={3}
+                  value={customJdText}
+                  onChange={(e) => setCustomJdText(e.target.value)}
+                  placeholder="Paste the full job description or requirements here, or use Upload JD PDF above..."
+                  className="w-full rounded border border-rule bg-white p-2 text-sm sm:text-xs text-ink focus:border-ink focus:outline-none"
+                />
+                {appliedCustomJd && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomJdText("");
+                      setAppliedCustomJd("");
+                      setShowCustomJd(false);
+                    }}
+                    className="text-[11px] font-semibold text-graphite underline hover:text-ink"
+                  >
+                    Clear uploaded/pasted JD
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowContextDrawer((v) => !v);
-                setShowCustomJd(false);
+          {/* 2. Resume Submitted to This Company */}
+          <div className="rounded border border-rule bg-paper-alt/70 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider font-mono text-ink flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 text-stamp" />
+                2. Resume Sent to Company
+              </label>
+              <div className="flex items-center gap-1.5">
+                <JdPdfUploadButton
+                  compact
+                  label="Upload Resume PDF"
+                  busyLabel="Reading resume…"
+                  documentKind="resume"
+                  onExtractedText={(txt, meta) => {
+                    setCustomResumeText(txt);
+                    setAppliedCustomResume(txt.trim());
+                    setUploadedResumeName(meta?.filename || "Uploaded Resume");
+                    setShowCustomResume(true);
+                    setSelectedResumeId("");
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCustomResume((v) => !v)}
+                  className="rounded border border-rule bg-white px-2 py-1 text-[11px] font-semibold text-ink hover:border-ink"
+                >
+                  {showCustomResume
+                    ? "Hide box"
+                    : appliedCustomResume
+                      ? "Edit resume text"
+                      : "Paste resume"}
+                </button>
+              </div>
+            </div>
+
+            <select
+              aria-label="Resume submitted to company"
+              value={appliedCustomResume ? "__uploaded__" : selectedResumeId}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === "__uploaded__") {
+                  setShowCustomResume(true);
+                  return;
+                }
+                setShowCustomResume(false);
+                setAppliedCustomResume("");
+                setCustomResumeText("");
+                setUploadedResumeName("");
+                setSelectedResumeId(val);
+
+                // If user picks a generated resume linked to a job and hasn't attached another JD yet, preselect it
+                if (val && !appliedCustomJd && !selectedJobId) {
+                  const chosen = resumeOptions.find((r) => r.id === val);
+                  if (chosen?.jobId) setSelectedJobId(chosen.jobId);
+                }
               }}
-              className={`inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${activeAttachedContext.trim()
-                ? "border-ink bg-[#e6f45c] text-ink"
-                : "border-rule bg-paper-alt text-ink hover:border-ink"
-                }`}
+              className="w-full min-h-[38px] rounded border border-rule bg-white px-2.5 py-1.5 text-sm sm:text-xs font-medium text-ink focus:border-ink focus:outline-none"
             >
-              <FileCode2 className="h-3 w-3" />
-              {showContextDrawer
-                ? "Close Code/README"
-                : activeAttachedContext.trim()
-                  ? "README Loaded"
-                  : "+ Code / README"}
-            </button>
+              <option value="">Use my full Career Vault (default)</option>
+              {resumeOptions.map((res) => (
+                <option key={res.id} value={res.id}>
+                  Generated: {res.title}
+                </option>
+              ))}
+              {appliedCustomResume && (
+                <option value="__uploaded__">
+                  {uploadedResumeName ? `Uploaded: ${uploadedResumeName}` : "Uploaded / Pasted Resume"}
+                </option>
+              )}
+            </select>
+
+            {(showCustomResume || appliedCustomResume) && (
+              <div className="space-y-1.5">
+                <textarea
+                  rows={3}
+                  value={customResumeText}
+                  onChange={(e) => setCustomResumeText(e.target.value)}
+                  placeholder="Upload your resume PDF above or paste the exact resume text you gave this company..."
+                  className="w-full rounded border border-rule bg-white p-2 text-sm sm:text-xs text-ink focus:border-ink focus:outline-none"
+                />
+                {appliedCustomResume && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomResumeText("");
+                      setAppliedCustomResume("");
+                      setUploadedResumeName("");
+                      setShowCustomResume(false);
+                    }}
+                    className="text-[11px] font-semibold text-graphite underline hover:text-ink"
+                  >
+                    Clear uploaded/pasted resume
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
+      )}
 
-        {/* Single Horizontal Focus Row */}
-        <div className="mt-1.5 border-t border-rule pt-1.5 flex items-center gap-1.5 overflow-x-auto">
-          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-graphite shrink-0 mr-0.5">
-            Focus:
-          </span>
+      {/* Action row: Mode switch + Build Prep CTA + Optional GitHub/README */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex rounded-sm border border-rule bg-paper-alt p-0.5">
+            {(Object.keys(MODE_META) as InterviewChatMode[]).map((mKey) => {
+              const meta = MODE_META[mKey];
+              const isSelected = mode === mKey;
+              return (
+                <button
+                  key={mKey}
+                  type="button"
+                  onClick={() => {
+                    if (mode === mKey) return;
+                    setMode(mKey);
+                    void triggerActiveKickoff({ nextMode: mKey });
+                  }}
+                  className={`rounded-sm px-2.5 py-1 text-[11px] font-bold transition whitespace-nowrap ${
+                    isSelected ? "bg-ink text-[#e6f45c]" : "text-graphite hover:text-ink"
+                  }`}
+                >
+                  {meta.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
-            onClick={() => {
-              setFocusEntryId(null);
-              triggerActiveKickoff({ nextFocusEntryId: null });
-            }}
-            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${focusEntryId === null
-              ? "border-ink bg-[#e6f45c] text-ink"
-              : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
-              }`}
+            onClick={() => setShowContextDrawer((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-sm border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
+              activeAttachedContext.trim()
+                ? "border-ink bg-[#e6f45c] text-ink"
+                : "border-rule bg-paper-alt text-ink hover:border-ink"
+            }`}
           >
-            All Projects &amp; Skills
+            <FileCode2 className="h-3 w-3" />
+            {showContextDrawer
+              ? "Hide Code / README"
+              : activeAttachedContext.trim()
+                ? "README Loaded"
+                : "+ Code / README"}
           </button>
-          {focusOptions.map((opt) => {
-            const active = focusEntryId === opt.id;
-            const hasSavedNote = Boolean(contextNotesByKey[opt.id]?.trim());
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  setFocusEntryId(opt.id);
-                  triggerActiveKickoff({ nextFocusEntryId: opt.id });
-                }}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${active
-                  ? "border-ink bg-[#e6f45c] text-ink"
-                  : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
-                  }`}
-              >
-                <span>
-                  {shortTitle(opt.title)}
-                  {opt.entryType === "experience" ? " (Exp)" : ""}
-                </span>
-                {hasSavedNote && <span className="h-1.5 w-1.5 rounded-full bg-green-700" title="README / Notes attached" />}
-              </button>
-            );
-          })}
         </div>
 
-        {showCustomJd && (
-          <div className="mt-2 rounded-sm border border-rule bg-paper-alt p-2.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-graphite">
-                Paste JD text or upload a JD PDF:
+        <button
+          type="button"
+          disabled={thinking}
+          onClick={handleBuildCustomPrep}
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded bg-[#10241c] text-[#e6f45c] hover:bg-[#193529] px-4 py-2 text-xs font-bold disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {thinking ? <InlineSpinner className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+          <span>{thinking ? "Linking & Preparing…" : "Build Prep & Link Everything"}</span>
+        </button>
+      </div>
+
+      {/* Optional Project Focus Pills */}
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-graphite shrink-0 mr-0.5">
+          Focus:
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setFocusEntryId(null);
+            void triggerActiveKickoff({ nextFocusEntryId: null });
+          }}
+          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+            focusEntryId === null
+              ? "border-ink bg-[#e6f45c] text-ink"
+              : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
+          }`}
+        >
+          All Projects &amp; Skills
+        </button>
+        {focusOptions.map((opt) => {
+          const active = focusEntryId === opt.id;
+          const hasSavedNote = Boolean(contextNotesByKey[opt.id]?.trim());
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                setFocusEntryId(opt.id);
+                void triggerActiveKickoff({ nextFocusEntryId: opt.id });
+              }}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+                active
+                  ? "border-ink bg-[#e6f45c] text-ink"
+                  : "border-rule bg-white text-graphite hover:border-ink hover:text-ink"
+              }`}
+            >
+              <span>
+                {shortTitle(opt.title)}
+                {opt.entryType === "experience" ? " (Role)" : ""}
               </span>
-              <JdPdfUploadButton
-                compact
-                label="Upload JD PDF"
-                onExtractedText={(txt) => setCustomJdText(txt)}
-              />
-            </div>
-            <textarea
-              rows={2}
-              value={customJdText}
-              onChange={(e) => setCustomJdText(e.target.value)}
-              placeholder="Paste a specific job description here so the coach drills its exact requirements & gaps..."
-              className="w-full rounded-sm border border-rule bg-white p-2 text-xs text-ink focus:border-ink focus:outline-none"
-            />
-            <div className="flex items-center gap-2 justify-end">
-              {appliedCustomJd && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomJdText("");
-                    setAppliedCustomJd("");
-                    setShowCustomJd(false);
-                    triggerActiveKickoff({ nextCustomJd: "" });
-                  }}
-                  className="rounded-sm border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-ink"
-                >
-                  Clear JD
-                </button>
+              {hasSavedNote && (
+                <span className="h-1.5 w-1.5 rounded-full bg-green-700" title="README / Notes attached" />
               )}
-              <button
-                type="button"
-                disabled={customJdText.trim().length < 15 || thinking}
-                onClick={() => {
-                  const clean = customJdText.trim();
-                  setAppliedCustomJd(clean);
-                  setShowCustomJd(false);
-                  setMobileControlsOpen(false);
-                  triggerActiveKickoff({ nextCustomJd: clean, nextJobId: "" });
-                }}
-                className="rounded-sm bg-[#10241c] text-[#f7f4ec] hover:bg-[#193529] font-bold text-xs py-1 px-3 disabled:opacity-50"
-              >
-                Apply Role &amp; Drill
-              </button>
-            </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {showContextDrawer && (
+        <div className="rounded-sm border border-rule bg-paper-alt p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-ink">
+              Attach Project Code / README / Implementation Notes
+            </span>
+            <span className="text-[11px] text-graphite">
+              So the coach asks deep how-you-built-it questions rather than generic prompts.
+            </span>
           </div>
-        )}
 
-        {showContextDrawer && (
-          <div className="mt-2 rounded-sm border border-rule bg-paper-alt p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-ink">
-                Attach Project Code / README / Architecture Notes
-              </span>
-              <span className="text-[11px] text-graphite">
-                So the coach drills how your project actually works under the hood (not just resume bullets).
-              </span>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={repoUrlInput}
-                onChange={(e) => setRepoUrlInput(e.target.value)}
-                placeholder="GitHub repo URL or owner/repo (e.g. https://github.com/user/ideos)"
-                className="flex-1 rounded-sm border border-rule bg-white px-2.5 py-1.5 text-xs text-ink focus:border-ink focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={fetchingRepo || repoUrlInput.trim().length < 3}
-                onClick={handleFetchGithubContext}
-                className="rounded-sm border border-ink bg-white px-3 py-1.5 text-xs font-bold text-ink hover:bg-[#e6f45c] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-              >
-                {fetchingRepo && <InlineSpinner className="h-3 w-3" />}
-                {fetchingRepo ? "Reading Repo..." : "Fetch GitHub README"}
-              </button>
-            </div>
-
-            {repoFetchError && (
-              <p className="text-[11px] font-semibold text-red-800">{repoFetchError}</p>
-            )}
-
-            <textarea
-              rows={3}
-              value={draftContextNote}
-              onChange={(e) => setDraftContextNote(e.target.value)}
-              placeholder="Or paste README sections, database schema, API routes, locking/caching choices, or implementation notes here..."
-              className="w-full rounded-sm border border-rule bg-white p-2 text-xs text-ink focus:border-ink focus:outline-none"
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={repoUrlInput}
+              onChange={(e) => setRepoUrlInput(e.target.value)}
+              placeholder="GitHub repo URL or owner/repo (optional)"
+              className="flex-1 rounded-sm border border-rule bg-white px-2.5 py-1.5 text-sm sm:text-xs text-ink focus:border-ink focus:outline-none"
             />
+            <button
+              type="button"
+              disabled={fetchingRepo || repoUrlInput.trim().length < 3}
+              onClick={handleFetchGithubContext}
+              className="rounded-sm border border-ink bg-white px-3 py-1.5 text-xs font-bold text-ink hover:bg-[#e6f45c] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              {fetchingRepo && <InlineSpinner className="h-3 w-3" />}
+              {fetchingRepo ? "Reading Repo..." : "Fetch GitHub README"}
+            </button>
+          </div>
 
-            <div className="flex items-center justify-end gap-2">
-              {contextNotesByKey[activeContextKey] && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextMap = { ...contextNotesByKey };
-                    delete nextMap[activeContextKey];
-                    persistContextNotes(nextMap);
-                    setDraftContextNote("");
-                    setShowContextDrawer(false);
-                    triggerActiveKickoff({ nextAttachedContext: "" });
-                  }}
-                  className="rounded-sm border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-ink"
-                >
-                  Clear
-                </button>
-              )}
+          {repoFetchError && <p className="text-[11px] font-semibold text-red-800">{repoFetchError}</p>}
+
+          <textarea
+            rows={3}
+            value={draftContextNote}
+            onChange={(e) => setDraftContextNote(e.target.value)}
+            placeholder="Paste project architecture notes, API routes, tradeoffs, or domain workflows..."
+            className="w-full rounded-sm border border-rule bg-white p-2 text-sm sm:text-xs text-ink focus:border-ink focus:outline-none"
+          />
+
+          <div className="flex items-center justify-end gap-2">
+            {contextNotesByKey[activeContextKey] && (
               <button
                 type="button"
-                disabled={thinking || !draftContextNote.trim()}
                 onClick={() => {
-                  const clean = draftContextNote.trim();
-                  const nextMap = { ...contextNotesByKey, [activeContextKey]: clean };
+                  const nextMap = { ...contextNotesByKey };
+                  delete nextMap[activeContextKey];
                   persistContextNotes(nextMap);
+                  setDraftContextNote("");
                   setShowContextDrawer(false);
-                  triggerActiveKickoff({ nextAttachedContext: clean });
+                  void triggerActiveKickoff({ nextAttachedContext: "" });
                 }}
-                className="rounded-sm bg-[#10241c] text-[#f7f4ec] hover:bg-[#193529] font-bold text-xs py-1 px-3 disabled:opacity-50"
+                className="rounded-sm border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-ink"
               >
-                Save &amp; Grill Deeper
+                Clear
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              disabled={thinking || !draftContextNote.trim()}
+              onClick={() => {
+                const clean = draftContextNote.trim();
+                const nextMap = { ...contextNotesByKey, [activeContextKey]: clean };
+                persistContextNotes(nextMap);
+                setShowContextDrawer(false);
+                void triggerActiveKickoff({ nextAttachedContext: clean });
+              }}
+              className="rounded-sm bg-[#10241c] text-[#f7f4ec] hover:bg-[#193529] font-bold text-xs py-1 px-3 disabled:opacity-50"
+            >
+              Save &amp; Drill Deeper
+            </button>
           </div>
-        )}
-      </section>
+        </div>
+      )}
+    </section>
+  );
+
+  const alignmentBridgePanel = alignmentMap && (alignmentMap.projectLinks.length > 0 || alignmentMap.jdRequirementLinks.length > 0) && (
+    <section className="panel overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setAlignmentExpanded((v) => !v)}
+        className="w-full px-3.5 py-2.5 bg-paper-alt border-b border-rule flex items-center justify-between gap-2 text-left"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Layers className="h-4 w-4 text-stamp shrink-0" />
+          <div className="min-w-0">
+            <span className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-ink block">
+              How Your Projects, Resume &amp; This Job Link Together
+            </span>
+            <p className="text-[11.5px] text-graphite truncate">
+              {alignmentMap.overallConnectionSummary}
+            </p>
+          </div>
+        </div>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-graphite transition-transform ${
+            alignmentExpanded ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {alignmentExpanded && (
+        <div className="p-3.5 space-y-3.5 bg-[#faf8f1]">
+          <p className="text-xs leading-relaxed text-ink bg-white border border-rule rounded p-2.5">
+            {alignmentMap.overallConnectionSummary}
+          </p>
+
+          {alignmentMap.projectLinks.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-graphite">
+                {alignmentMap.hasSubmittedResume
+                  ? `Projects & Roles on ${alignmentMap.resumeLabel || "Your Resume"}`
+                  : "Projects & Roles Ready for This Interview"}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {alignmentMap.projectLinks.slice(0, 4).map((proj) => (
+                  <div
+                    key={proj.id}
+                    className="rounded border border-rule bg-white p-3 space-y-2 flex flex-col justify-between"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <Briefcase className="h-3.5 w-3.5 text-stamp shrink-0" />
+                            <h4 className="text-xs font-bold text-ink truncate">{proj.title}</h4>
+                          </div>
+                          {proj.subtitle && (
+                            <p className="text-[11px] text-graphite truncate mt-0.5">{proj.subtitle}</p>
+                          )}
+                        </div>
+                        <span className="shrink-0 rounded bg-paper-alt border border-rule px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-graphite">
+                          {proj.entryType}
+                        </span>
+                      </div>
+
+                      {proj.matchedJdSkills.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {proj.matchedJdSkills.slice(0, 4).map((sk) => (
+                            <span
+                              key={sk}
+                              className="rounded bg-green-100/80 border border-green-700/20 px-1.5 py-0.5 text-[10px] font-semibold text-green-900"
+                            >
+                              ✓ {sk}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <p className="text-[11.5px] text-graphite leading-snug">{proj.interviewHook}</p>
+
+                      {proj.extraVaultHooks.length > 0 && (
+                        <div className="rounded bg-[#f4f7df] border border-[#10241c]/15 px-2 py-1.5 text-[10.5px] text-ink">
+                          <strong className="font-mono uppercase text-[9.5px]">Unprinted Vault Edge:</strong>{" "}
+                          {proj.extraVaultHooks[0]}
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={thinking}
+                      onClick={() => handleDrillProjectLink(proj)}
+                      className="w-full mt-1 inline-flex items-center justify-center gap-1 rounded border border-ink/25 bg-paper-alt px-2.5 py-1.5 text-[11px] font-bold text-ink hover:bg-[#e6f45c] hover:border-ink disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Zap className="h-3 w-3" />
+                      Drill this project for the JD
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {alignmentMap.jdRequirementLinks.length > 0 && (
+            <div className="space-y-1.5 border-t border-rule pt-2.5">
+              <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-graphite">
+                JD Requirements Coverage Map
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {alignmentMap.jdRequirementLinks.map((req) => (
+                  <span
+                    key={req.skill}
+                    title={req.guidance}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      req.status === "on_resume"
+                        ? "border-green-700/30 bg-green-50 text-green-900"
+                        : req.status === "in_vault_only"
+                          ? "border-amber-700/35 bg-amber-50 text-amber-900"
+                          : "border-rule bg-white text-graphite"
+                    }`}
+                  >
+                    <span>
+                      {req.status === "on_resume" ? "✓" : req.status === "in_vault_only" ? "◐" : "○"}{" "}
+                      {req.skill}
+                    </span>
+                    {req.linkedProjectTitles[0] && (
+                      <small className="opacity-75 font-normal">
+                        ({req.linkedProjectTitles[0]})
+                      </small>
+                    )}
+                  </span>
+                ))}
+              </div>
+              <p className="text-[10.5px] text-graphite">
+                ✓ Proven on resume · ◐ In Career Vault (bring up verbally) · ○ Gap (prep honest bridge)
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+
+  return (
+    <div className="md:-mt-4 space-y-2.5">
+      {/* Mobile Quick Guide & 3-Tab Switcher (< 1024px) */}
+      <div className="lg:hidden space-y-2">
+        <div className="panel px-3 py-2 flex items-center justify-between gap-2 bg-paper">
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold text-ink truncate">
+              {hasJdAttached ? activeJobLabel : MODE_META[mode].label}
+            </p>
+            <p className="text-[11px] text-graphite truncate mt-0.5">
+              {hasResumeAttached ? `Resume: ${activeResumeLabel}` : "Attach JD PDF & Resume in Role & Links"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileSection((prev) => (prev === "setup" ? "coach" : "setup"))}
+            className="shrink-0 inline-flex items-center gap-1 rounded border border-rule bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ink"
+          >
+            {mobileSection === "setup" ? "Back to Coach" : "JD + Resume"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1 rounded border border-rule bg-paper-alt p-1">
+          <button
+            type="button"
+            onClick={() => setMobileSection("setup")}
+            className={`rounded py-1.5 text-[11.5px] font-bold transition ${
+              mobileSection === "setup" ? "bg-[#10241c] text-[#eee9df]" : "text-graphite"
+            }`}
+          >
+            Role &amp; Links
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileSection("coach")}
+            className={`rounded py-1.5 text-[11.5px] font-bold transition ${
+              mobileSection === "coach" ? "bg-[#10241c] text-[#eee9df]" : "text-graphite"
+            }`}
+          >
+            Practice Coach
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileSection("deck")}
+            className={`rounded py-1.5 text-[11.5px] font-bold transition ${
+              mobileSection === "deck" ? "bg-[#10241c] text-[#eee9df]" : "text-graphite"
+            }`}
+          >
+            Q&amp;A ({qaDeck.length})
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop always shows setup + link map; mobile shows it inside "Role & Links" tab */}
+      <div className={`space-y-2.5 ${mobileSection === "setup" ? "block" : "hidden lg:block"}`}>
+        {setupAndLinkPanel}
+        {alignmentBridgePanel}
+      </div>
 
       {error && (
         <div className="rounded-sm border border-red-700/30 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-900 flex items-center justify-between gap-3">
@@ -847,9 +1287,13 @@ export function SkillsInterviewChat() {
         </div>
       )}
 
-      {/* Viewport-Locked 2-Column Arena: header + scrollable messages + pinned input always visible */}
+      {/* 2-Column Interactive Practice Arena + Q&A Cards */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12 items-stretch">
-        <section className={`panel lg:col-span-7 xl:col-span-8 flex-col overflow-hidden h-[calc(100dvh-250px)] min-h-[370px] lg:h-[clamp(370px,calc(100vh-205px),680px)] ${mobileSection === "coach" ? "flex" : "hidden lg:flex"}`}>
+        <section
+          className={`panel lg:col-span-7 xl:col-span-8 flex-col overflow-hidden h-[calc(100dvh-260px)] min-h-[380px] lg:h-[clamp(390px,calc(100vh-205px),680px)] ${
+            mobileSection === "coach" ? "flex" : "hidden lg:flex"
+          }`}
+        >
           <div className="shrink-0 flex items-center justify-between gap-2 border-b border-rule bg-paper-alt px-4 py-2">
             <div className="flex items-center gap-2 min-w-0">
               <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-ink" />
@@ -861,7 +1305,10 @@ export function SkillsInterviewChat() {
               type="button"
               disabled={thinking || bootstrapping}
               onClick={() =>
-                handleSendMessage("Skip this and ask a tougher interview question.", "next_question")
+                handleSendMessage(
+                  "Skip this and ask a tougher interview question connecting my resume to the JD.",
+                  "next_question"
+                )
               }
               className="inline-flex items-center gap-1 rounded-sm border border-rule bg-white px-2 py-1 text-[11px] font-semibold text-ink hover:border-ink disabled:opacity-50 shrink-0"
             >
@@ -879,13 +1326,9 @@ export function SkillsInterviewChat() {
               </div>
             ) : timeline.length === 0 ? (
               <div className="rounded-sm border border-rule bg-white p-5 text-center space-y-1.5">
-                <p className="text-sm font-semibold text-ink">Ready to drill your Vault.</p>
+                <p className="text-sm font-semibold text-ink">Ready to drill your resume &amp; target job.</p>
                 <p className="text-xs text-graphite">
-                  Add projects in{" "}
-                  <Link href="/bank" className="underline font-semibold text-ink">
-                    Career Vault
-                  </Link>{" "}
-                  or click New Question above to begin.
+                  Pick or upload a JD and resume above, or click New Question to start immediately.
                 </p>
               </div>
             ) : (
@@ -927,17 +1370,17 @@ export function SkillsInterviewChat() {
                         <p className="text-[13px] text-graphite leading-snug">{reply.message}</p>
                       )}
 
-                      {/* Answer Critique Block */}
                       {evalData && (
                         <div className="rounded-sm border border-rule bg-paper-alt p-3 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span
-                              className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-mono text-[10.5px] font-bold ${evalData.scoreOutOf10 >= 8
-                                ? "bg-green-100 text-green-900"
-                                : evalData.scoreOutOf10 >= 6
-                                  ? "bg-amber-100 text-amber-900"
-                                  : "bg-red-100 text-red-900"
-                                }`}
+                              className={`inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-mono text-[10.5px] font-bold ${
+                                evalData.scoreOutOf10 >= 8
+                                  ? "bg-green-100 text-green-900"
+                                  : evalData.scoreOutOf10 >= 6
+                                    ? "bg-amber-100 text-amber-900"
+                                    : "bg-red-100 text-red-900"
+                              }`}
                             >
                               {evalData.scoreOutOf10}/10 · {evalData.verdict}
                             </span>
@@ -981,7 +1424,7 @@ export function SkillsInterviewChat() {
                           {evalModelOpen && (
                             <div className="mt-1.5 rounded-sm border border-rule bg-white p-2.5 text-xs text-ink leading-relaxed">
                               <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-graphite mb-1">
-                                Sample Vault-Grounded Framing (1st Person)
+                                Sample Grounded Answer (1st Person)
                               </div>
                               <p>{evalData.modelAnswer}</p>
                             </div>
@@ -989,7 +1432,6 @@ export function SkillsInterviewChat() {
                         </div>
                       )}
 
-                      {/* Unmistakable Single Question Prompt Box */}
                       {reply?.nextQuestion && (
                         <div className="rounded-sm border-2 border-[#10241c] bg-[#f4f7df] p-3.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
@@ -998,10 +1440,14 @@ export function SkillsInterviewChat() {
                             </span>
                             {!activeAttachedContext.trim() && (
                               <span className="font-mono text-[10px] text-graphite truncate">
-                                Based on resume bullets ·{" "}
+                                {hasResumeAttached ? "From submitted resume · " : "From Vault · "}
                                 <button
                                   type="button"
-                                  onClick={() => setShowContextDrawer(true)}
+                                  onClick={() => {
+                                    setSetupOpen(true);
+                                    setShowContextDrawer(true);
+                                    setMobileSection("setup");
+                                  }}
                                   className="underline font-bold text-ink"
                                 >
                                   attach code/README
@@ -1039,7 +1485,7 @@ export function SkillsInterviewChat() {
                               disabled={thinking}
                               onClick={() =>
                                 handleSendMessage(
-                                  "Show me a model answer for this exact question using my Vault.",
+                                  "Show me a model answer for this exact question using my submitted resume and Vault.",
                                   "model_answer"
                                 )
                               }
@@ -1057,11 +1503,10 @@ export function SkillsInterviewChat() {
                         </div>
                       )}
 
-                      {/* Compact Vault Anchors */}
                       {reply?.talkingPoints && reply.talkingPoints.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-rule">
                           <span className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-graphite mr-0.5">
-                            Vault Anchors:
+                            Key Evidence:
                           </span>
                           {reply.talkingPoints.slice(0, 3).map((tp, idx) => (
                             <span
@@ -1082,14 +1527,14 @@ export function SkillsInterviewChat() {
             {thinking && (
               <div className="flex items-center gap-2 rounded-sm border border-rule bg-white px-3.5 py-2.5 text-xs font-semibold text-ink">
                 <InlineSpinner className="h-3.5 w-3.5" />
-                <span>Evaluating your answer against Career Vault evidence &amp; preparing follow-up...</span>
+                <span>Evaluating against your resume, target JD &amp; Vault…</span>
               </div>
             )}
 
             <div ref={chatEndRef} />
           </div>
 
-          {/* Always-Visible Pinned Composer */}
+          {/* Pinned Composer */}
           <div className="shrink-0 border-t border-rule bg-white px-3.5 py-2.5 space-y-2">
             {latestReply?.suggestedReplies && latestReply.suggestedReplies.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -1125,8 +1570,8 @@ export function SkillsInterviewChat() {
                     handleSendMessage();
                   }
                 }}
-                placeholder="Type your answer to the question above (Enter to send, Shift+Enter for new line)"
-                className="flex-1 min-h-[40px] max-h-[84px] resize-none rounded-sm border border-rule bg-[#faf8f1] px-3 py-2 text-[13px] text-ink placeholder:text-graphite/70 focus:border-ink focus:bg-white focus:outline-none"
+                placeholder="Type your answer (Enter to send, Shift+Enter for new line)"
+                className="flex-1 min-h-[40px] max-h-[84px] resize-none rounded-sm border border-rule bg-[#faf8f1] px-3 py-2 text-sm sm:text-[13px] text-ink placeholder:text-graphite/70 focus:border-ink focus:bg-white focus:outline-none"
               />
               <button
                 type="submit"
@@ -1140,9 +1585,12 @@ export function SkillsInterviewChat() {
           </div>
         </section>
 
-        {/* Right Panel: Compact Readiness + Scrollable Q&A Deck */}
-        <aside className={`lg:col-span-5 xl:col-span-4 flex-col gap-2.5 lg:h-[clamp(370px,calc(100vh-205px),680px)] ${mobileSection === "deck" ? "flex" : "hidden lg:flex"}`}>
-          {/* Compact Single-Bar Session Readiness */}
+        {/* Right Panel: Readiness + Tailored Q&A Cards */}
+        <aside
+          className={`lg:col-span-5 xl:col-span-4 flex-col gap-2.5 lg:h-[clamp(390px,calc(100vh-205px),680px)] ${
+            mobileSection === "deck" ? "flex" : "hidden lg:flex"
+          }`}
+        >
           <div className="shrink-0 panel px-3.5 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Compass className="h-3.5 w-3.5 text-graphite" />
@@ -1168,7 +1616,6 @@ export function SkillsInterviewChat() {
             </div>
           </div>
 
-          {/* High-Probability Q&A Deck */}
           <div className="flex-1 min-h-0 panel flex flex-col overflow-hidden">
             <div className="shrink-0 border-b border-rule px-3.5 py-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wider font-mono text-ink">
@@ -1183,7 +1630,7 @@ export function SkillsInterviewChat() {
               </div>
             ) : qaDeck.length === 0 ? (
               <p className="p-4 text-xs text-graphite">
-                Add at least one project or experience in Career Vault to generate Q&amp;A cards.
+                Attach a resume/JD above or add at least one project or experience in Career Vault to generate Q&amp;A cards.
               </p>
             ) : (
               <div className="flex-1 min-h-0 p-3 space-y-2.5 overflow-y-auto">
@@ -1199,12 +1646,13 @@ export function SkillsInterviewChat() {
                           {card.category}
                         </span>
                         <span
-                          className={`rounded-sm px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${card.difficulty === "Curveball"
-                            ? "bg-amber-100 text-amber-900"
-                            : card.difficulty === "Senior Probe"
-                              ? "bg-indigo-100 text-indigo-900"
-                              : "bg-white text-ink border border-rule"
-                            }`}
+                          className={`rounded-sm px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                            card.difficulty === "Curveball"
+                              ? "bg-amber-100 text-amber-900"
+                              : card.difficulty === "Senior Probe"
+                                ? "bg-indigo-100 text-indigo-900"
+                                : "bg-white text-ink border border-rule"
+                          }`}
                         >
                           {card.difficulty}
                         </span>
@@ -1256,7 +1704,7 @@ export function SkillsInterviewChat() {
                           </div>
                           <div>
                             <span className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-graphite block">
-                              Model Answer (Grounded in Your Vault)
+                              Model Answer (Grounded in Your Resume &amp; Vault)
                             </span>
                             <p className="text-[11.5px]">{card.sampleAnswer}</p>
                           </div>

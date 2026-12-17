@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Calendar,
   Clock,
@@ -58,6 +59,7 @@ interface InterviewModalProps {
   isOpen: boolean;
   onClose: () => void;
   applicationId: string;
+  jobId?: string | null;
   companyName: string;
   jobTitle: string;
   onInterviewUpdated?: () => void;
@@ -67,6 +69,7 @@ export function InterviewModal({
   isOpen,
   onClose,
   applicationId,
+  jobId,
   companyName,
   jobTitle,
   onInterviewUpdated,
@@ -335,6 +338,18 @@ export function InterviewModal({
               </p>
             ) : (
               <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rule bg-sheet p-3">
+                  <p className="text-xs text-graphite">
+                    Want to pair a custom JD PDF or uploaded/generated resume with interactive coaching?
+                  </p>
+                  <Link
+                    href={`/chat${jobId ? `?jobId=${encodeURIComponent(jobId)}` : ""}`}
+                    className="inline-flex items-center gap-1 rounded bg-ink px-3 py-1.5 text-[11px] font-bold text-[#e6f45c] hover:opacity-90 shrink-0"
+                  >
+                    Open Full JD + Resume Coach →
+                  </Link>
+                </div>
+
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold text-ink flex items-center gap-1.5">

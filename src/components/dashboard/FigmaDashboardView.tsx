@@ -1183,6 +1183,24 @@ export function FigmaDashboardView() {
                 </button>
                 <button
                   type="button"
+                  className="start-over-btn"
+                  disabled={creatingResume}
+                  onClick={() => {
+                    try {
+                      if (jobText.trim().length >= 10) {
+                        window.sessionStorage.setItem("pending_interview_jd", jobText.trim());
+                      }
+                    } catch {
+                      // Ignore storage errors
+                    }
+                    emitRouteNavigationStart("/chat");
+                    router.push("/chat");
+                  }}
+                >
+                  Prepare for interview
+                </button>
+                <button
+                  type="button"
                   className="create-resume"
                   disabled={creatingResume || analyzingRole}
                   onClick={handleCreateTailoredResume}

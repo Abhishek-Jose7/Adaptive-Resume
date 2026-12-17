@@ -3,10 +3,14 @@ import {
   RoleFitComparisonService,
   personalizeRoleFitText,
 } from "@/lib/services/roleFitComparisonService";
-import { InterviewChatService } from "@/lib/services/interviewChatService";
+import {
+  InterviewChatService,
+  buildInterviewAlignmentBlueprint,
+} from "@/lib/services/interviewChatService";
 import { GitHubImportService } from "@/lib/services/githubImportService";
 import type { LlmProvider } from "@/lib/ai/providerInterface";
 import type { BankEntry } from "@/types/bank";
+import type { ResumeDoc } from "@/types/resume";
 
 const SAMPLE_ENTRIES: BankEntry[] = [
   {
@@ -310,5 +314,124 @@ describe("Second-Person AI Role-Fit Personalization & Active Interview Chat", ()
     });
     expect(capturedPrompt).toContain("HONEST GROUNDING WHEN ONLY RESUME BULLETS EXIST");
     expect(capturedPayload.attachedProjectImplementationContext).toBeNull();
+  });
+
+  it("links generated ResumeDoc OR uploaded resume text with target JD requirements, project hooks, and unprinted Vault details", async () => {
+    const generatedDoc: ResumeDoc = {
+      schemaVersion: 1,
+      documentId: "doc_gen_1",
+      versionId: "ver_1",
+      profile: {
+        name: "Abhishek",
+        headline: "Backend & AI Engineer",
+        links: [],
+      },
+      sections: [],
+      template: { id: "classic-ats", version: "1.0", theme: {} },
+      page: { size: "A4", targetPages: 1 },
+      metadata: { createdAt: new Date().toISOString() },
+      projects: [
+        {
+          id: "proj_gen_1",
+          name: "ideOS — Cross-IDE Continuity Layer",
+          bullets: [
+            {
+              id: "gb_1",
+              text: "Built cross-IDE MCP workflow handoff orchestration across AI developer editors.",
+              provenance: "ai-rewrite",
+              sourceBulletIds: ["b_ideos_1"],
+              sourceFactIds: [],
+              validatorStatus: "passed",
+            },
+          ],
+        },
+      ],
+      experience: [],
+      education: [],
+      skills: [],
+    };
+
+    const targetJd =
+      "Hiring a Backend & AI Engineer to build reliable MCP developer tooling, optimize distributed Redis caching, and expose federated GraphQL APIs in production.";
+
+    const docBlueprint = buildInterviewAlignmentBlueprint({
+      entries: SAMPLE_ENTRIES,
+      targetJdText: targetJd,
+      resumeDoc: generatedDoc,
+      resumeTitle: "Acme Backend & AI Resume",
+    });
+
+    expect(docBlueprint.hasSubmittedResume).toBe(true);
+    expect(docBlueprint.hasJd).toBe(true);
+    expect(docBlueprint.resumeLabel).toBe("Acme Backend & AI Resume");
+    expect(docBlueprint.projectLinks[0].title).toContain("ideOS");
+    expect(docBlueprint.projectLinks[0].matchedJdSkills).toContain("MCP");
+    // Pulls deeper bullet stored in Vault even when excluded/compressed on the generated PDF
+    expect(
+      docBlueprint.projectLinks[0].extraVaultHooks.some((h) => h.includes("1,200+ npm downloads"))
+    ).toBe(true);
+
+    const mcpReq = docBlueprint.jdRequirementLinks.find((r) => r.skill === "MCP");
+    const redisReq = docBlueprint.jdRequirementLinks.find((r) => r.skill === "Redis");
+    const graphqlReq = docBlueprint.jdRequirementLinks.find((r) => r.skill === "GraphQL");
+    expect(mcpReq?.status).toBe("on_resume");
+    expect(redisReq?.status).toBe("in_vault_only");
+    expect(graphqlReq?.status).toBe("gap");
+
+    // Also verify external uploaded/pasted resume text (separate from Vault) pairs cleanly with a JD
+    const uploadedResumeText = [
+      "PROJECTS",
+      "Clinical Triage Copilot | Python, RAG, PostgreSQL",
+      "- Built retrieval pipeline using RAG over hospital protocols with PostgreSQL pgvector indexing.",
+      "Order Reconciliation Service | Node.js, TypeScript, Redis",
+      "- Reduced webhook retry latency with Redis distributed locking across worker queues.",
+    ].join("\n");
+
+    const aiPayloadCapture: Record<string, any> = {};
+    const mockProvider: LlmProvider = {
+      name: "anthropic",
+      async generateStructured(input) {
+        aiPayloadCapture.systemPrompt = input.systemPrompt;
+        aiPayloadCapture.userPayload = input.userPayload;
+        return {
+          model: "claude-sonnet-4-20250514",
+          data: {
+            headline: "Submitted Resume · Backend Prep",
+            message: "Your Clinical Triage Copilot connects directly to the JD's RAG requirement.",
+            evaluation: null,
+            nextQuestion: {
+              question:
+                "On Clinical Triage Copilot, how did you evaluate RAG accuracy before surfacing recommendations?",
+              topic: "RAG",
+              whyAsked: "Connects your submitted resume project directly to JD AI needs.",
+              hint: "Walk through retrieval filtering and precision checks.",
+            },
+            talkingPoints: ["Clinical Triage Copilot", "RAG + PostgreSQL"],
+            suggestedReplies: ["Give me a model STAR answer"],
+          } as any,
+        };
+      },
+    };
+
+    const reply = await InterviewChatService.respond({
+      entries: SAMPLE_ENTRIES,
+      action: "kickoff",
+      mode: "mock_griller",
+      targetJdText:
+        "Looking for an engineer experienced with RAG, PostgreSQL, Redis, and Docker.",
+      submittedResumeText: uploadedResumeText,
+      resumeTitle: "sent-to-healthco.pdf",
+      providerOverride: mockProvider,
+    });
+
+    expect(aiPayloadCapture.systemPrompt).toContain("SUBMITTED RESUME");
+    expect(aiPayloadCapture.userPayload.submittedResumeForThisCompany.resumeLabel).toBe(
+      "sent-to-healthco.pdf"
+    );
+    expect(reply.alignmentMap?.hasSubmittedResume).toBe(true);
+    expect(reply.alignmentMap?.projectLinks.length).toBeGreaterThanOrEqual(2);
+    expect(
+      reply.alignmentMap?.projectLinks.some((p) => p.title.includes("Clinical Triage Copilot"))
+    ).toBe(true);
   });
 });

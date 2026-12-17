@@ -409,6 +409,7 @@ export default function ApplicationsPage() {
           isOpen={Boolean(selectedAppForInterview)}
           onClose={() => setSelectedAppForInterview(null)}
           applicationId={selectedAppForInterview.id}
+          jobId={selectedAppForInterview.jobId}
           companyName={selectedAppForInterview.jobCompany || "Company"}
           jobTitle={selectedAppForInterview.jobTitle || "Role"}
           onInterviewUpdated={() => {

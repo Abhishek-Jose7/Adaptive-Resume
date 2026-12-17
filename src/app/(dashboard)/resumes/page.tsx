@@ -173,6 +173,13 @@ export default function ResumesPage() {
                       printHref={`/resumes/${resume.id}/print`}
                       buttonClassName="btn btn-sm inline-flex items-center gap-1.5"
                     />
+                    <Link
+                      href={`/chat?resumeId=${encodeURIComponent(resume.id)}${resume.jobId ? `&jobId=${encodeURIComponent(resume.jobId)}` : ""}`}
+                      className="btn btn-sm"
+                      title="Prepare for interview using this resume and linked JD"
+                    >
+                      Prep
+                    </Link>
                     <Link href={`/resumes/${resume.id}/edit`} className="btn btn-sm btn-primary">
                       Edit
                     </Link>

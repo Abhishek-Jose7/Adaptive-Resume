@@ -214,6 +214,12 @@ export default function JobDetailPage() {
               )}
               {analysis ? "Read again" : "Read requirements"}
             </button>
+            <Link
+              href={`/chat?jobId=${encodeURIComponent(job.id)}`}
+              className="btn btn-sm"
+            >
+              Prepare for interview
+            </Link>
             <button
               onClick={async () => {
                 setCreatingResume(true);

@@ -20,7 +20,7 @@ const navItems: Array<{
 }> = [
   { label: "Overview", mobileLabel: "Home", href: "/", icon: "grid" },
   { label: "Career Vault", mobileLabel: "Vault", href: "/bank", icon: "bank", badge: true },
-  { label: "Chat w/ Skills", href: "/chat", icon: "message" },
+  { label: "Interview Prep", href: "/chat", icon: "message" },
   { label: "Target a job", mobileLabel: "Tailor", href: "/jobs", icon: "target" },
   { label: "My resumes", mobileLabel: "Resumes", href: "/resumes", icon: "file" },
   { label: "Profile", href: "/profile", icon: "user" },
@@ -33,8 +33,8 @@ const MORE_MENU_ITEMS: Array<{
   Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
   {
-    title: "Interview Coach",
-    subtitle: "Practice role questions grounded in your projects",
+    title: "Prepare for Interview",
+    subtitle: "Link any JD + sent resume & practice role questions",
     href: "/chat",
     Icon: MessageSquareText,
   },
@@ -76,7 +76,7 @@ function getMobilePageTitle(pathname: string | null): string {
   if (pathname.startsWith("/bank")) return "Career Vault";
   if (pathname.startsWith("/jobs")) return "Tailor Resume";
   if (pathname.startsWith("/resumes")) return "My Resumes";
-  if (pathname.startsWith("/chat")) return "Interview Coach";
+  if (pathname.startsWith("/chat")) return "Prepare for Interview";
   if (pathname.startsWith("/applications")) return "Applications";
   if (pathname.startsWith("/cover-letters")) return "Cover Letters";
   if (pathname.startsWith("/profile")) return "Profile & Links";
